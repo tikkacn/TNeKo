@@ -6,11 +6,11 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ktx.tryResume
-import io.nekohasekai.sagernet.ktx.tryResumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class TestInstance(profile: ProxyEntity, val link: String, private val timeout: Int) :
     BoxInstance(profile) {
@@ -19,7 +19,7 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
         return suspendCancellableCoroutine { c ->
             processes = GuardedProcessPool {
                 Logs.w(it)
-                c.tryResumeWithException(it)
+                runCatching { if (c.isActive) c.resumeWithException(it) }
             }
             c.invokeOnCancellation {
                 runOnDefaultDispatcher {
@@ -31,9 +31,10 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     try {
                         init()
                         launch()
-                        c.tryResume(Libcore.urlTest(box, link, timeout))
+                        val elapsed = Libcore.urlTest(box, link, timeout)
+                        runCatching { if (c.isActive) c.resume(elapsed) }
                     } catch (e: Exception) {
-                        c.tryResumeWithException(e)
+                        runCatching { if (c.isActive) c.resumeWithException(e) }
                     }
                 }
             }
