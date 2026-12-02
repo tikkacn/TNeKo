@@ -568,4 +568,54 @@
     <string name="minimize">Minimize</string>
     <string name="app_list_permission_denied">Unable to read installed apps.\nThis is usually because the system has restricted app read permissions.\nPlease grant permissions in the system settings.</string>
     <string name="open_app_settings">Open System Settings</string>
+
+    <!-- XHTTP & VLESS Encryption -->
+    <string name="xhttp_host">XHTTP Host</string>
+    <string name="xhttp_path">XHTTP Path</string>
+    <string name="xhttp_mode">XHTTP Mode</string>
+    <string name="xhttp_extra">XHTTP Extra (JSON)</string>
+    <string name="vless_encryption">VLESS Encryption</string>
+
+    <!-- Mieru v3 -->
+    <string name="mieru_port_range">Port Range (e.g. 2000-2020)</string>
+    <string name="mieru_multiplexing">Multiplexing</string>
+    <string name="mieru_handshake_mode">Handshake Mode</string>
+
+    <!-- Routing Presets & Built-in Rule Sets -->
+    <string name="route_mode">Routing Mode</string>
+    <string name="route_mode_bypass_cn">Bypass Mainland China (Whitelist)</string>
+    <string name="route_mode_blacklist">Blacklist Mode (GFW / Proxy Only)</string>
+    <string name="route_mode_global">Global Proxy (Bypass LAN Only)</string>
+    <string name="route_presets">Routing Presets</string>
+    <string name="route_presets_applied">Applied preset: %s</string>
+    <string name="route_add_builtin_ruleset">Add Built-in Rule Set</string>
+    <string name="route_update_all_assets">Update All Rule Sets</string>
+    <string name="route_assets_updating">Updating rule sets...</string>
+    <string name="route_assets_update_done">Updated %1$d, up-to-date %2$d, failed %3$d</string>
+    <string name="rule_asset_auto_update">Auto-update rule sets</string>
+    <string name="rule_asset_auto_update_sum">Automatically update built-in rule sets and GeoIP/GeoSite in the background</string>
+    <string name="rule_asset_auto_update_delay">Rule set update interval</string>
+    <string name="rule_asset_delay_12h">Every 12 hours</string>
+    <string name="rule_asset_delay_24h">Every 24 hours</string>
+    <string name="rule_asset_delay_3d">Every 3 days</string>
+    <string name="rule_asset_delay_7d">Every 7 days</string>
+
+    <string name="ruleset_ads">Ad Blocking (anti-AD / blackmatrix7)</string>
+    <string name="ruleset_private">Private / LAN Domains</string>
+    <string name="ruleset_privateip">Private / LAN IP</string>
+    <string name="ruleset_ai">AI Services (OpenAI / Claude / Gemini)</string>
+    <string name="ruleset_telegramip">Telegram IP</string>
+    <string name="ruleset_gfw">GFW Blacklist Domains</string>
+    <string name="ruleset_proxy">Common Proxy Domains (blackmatrix7)</string>
+    <string name="ruleset_youtube">YouTube</string>
+    <string name="ruleset_netflix">Netflix</string>
+    <string name="ruleset_disney">Disney+</string>
+    <string name="ruleset_tiktok">TikTok</string>
+    <string name="ruleset_media">International Streaming Media</string>
+    <string name="ruleset_apple_cn">Apple (China Direct)</string>
+    <string name="ruleset_microsoft_cn">Microsoft (China Direct)</string>
+    <string name="ruleset_google_cn">Google (China Direct)</string>
+    <string name="ruleset_games_cn">China Games Direct</string>
+    <string name="ruleset_cn">Mainland China Domains</string>
+    <string name="ruleset_cnip">Mainland China IP</string>
 </resources>

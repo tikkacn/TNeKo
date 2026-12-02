@@ -36,6 +36,14 @@ fun SingBoxOptions.DNSRule_DefaultOptions.makeSingBoxRule(list: List<String>) {
     list.forEach {
         if (it.startsWith("geosite:")) {
             rule_set.plusAssign(it)
+        } else if (it.startsWith("ruleset:")) {
+            // Only domain-capable rule sets should be placed into DNS rules
+            if (!RuleSetManager.isIpOnly(it)) {
+                val file = RuleSetManager.getRuleSetFile(it)
+                if (RuleSetManager.isValidSrsFile(file)) {
+                    rule_set.plusAssign(it)
+                }
+            }
         } else if (it.startsWith("full:")) {
             domain.plusAssign(it.removePrefix("full:").lowercase())
         } else if (it.startsWith("domain:")) {
@@ -90,20 +98,32 @@ fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) 
                     path = it
                 })
             }
+
+            it.startsWith("ruleset:") -> {
+                val file = RuleSetManager.getRuleSetFile(it)
+                if (RuleSetManager.isValidSrsFile(file)) {
+                    ruleSet.add(RuleSet().apply {
+                        type = "local"
+                        tag = it
+                        format = "binary"
+                        path = file.absolutePath
+                    })
+                }
+            }
         }
     }
 }
 
 fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP: Boolean) {
     if (isIP) {
-        ip_cidr = mutableListOf<String>()
-        rule_set = mutableListOf<String>()
+        if (ip_cidr == null) ip_cidr = mutableListOf<String>()
+        if (rule_set == null) rule_set = mutableListOf<String>()
     } else {
-        rule_set = mutableListOf<String>()
-        domain = mutableListOf<String>()
-        domain_suffix = mutableListOf<String>()
-        domain_regex = mutableListOf<String>()
-        domain_keyword = mutableListOf<String>()
+        if (rule_set == null) rule_set = mutableListOf<String>()
+        if (domain == null) domain = mutableListOf<String>()
+        if (domain_suffix == null) domain_suffix = mutableListOf<String>()
+        if (domain_regex == null) domain_regex = mutableListOf<String>()
+        if (domain_keyword == null) domain_keyword = mutableListOf<String>()
     }
     list.forEach {
         if (isIP) {
@@ -113,6 +133,11 @@ fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP:
                 } else {
                     rule_set.plusAssign(it)
                 }
+            } else if (it.startsWith("ruleset:")) {
+                val file = RuleSetManager.getRuleSetFile(it)
+                if (RuleSetManager.isValidSrsFile(file)) {
+                    rule_set.plusAssign(it)
+                }
             } else {
                 ip_cidr.plusAssign(it)
             }
@@ -120,6 +145,11 @@ fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP:
         }
         if (it.startsWith("geosite:")) {
             rule_set.plusAssign(it)
+        } else if (it.startsWith("ruleset:")) {
+            val file = RuleSetManager.getRuleSetFile(it)
+            if (RuleSetManager.isValidSrsFile(file)) {
+                rule_set.plusAssign(it)
+            }
         } else if (it.startsWith("full:")) {
             domain.plusAssign(it.removePrefix("full:").lowercase())
         } else if (it.startsWith("domain:")) {
@@ -139,6 +169,7 @@ fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP:
     domain_regex?.removeIf { it.isNullOrBlank() }
     domain_keyword?.removeIf { it.isNullOrBlank() }
     if (ip_cidr?.isEmpty() == true) ip_cidr = null
+    if (rule_set?.isEmpty() == true) rule_set = null
     if (domain?.isEmpty() == true) domain = null
     if (domain_suffix?.isEmpty() == true) domain_suffix = null
     if (domain_regex?.isEmpty() == true) domain_regex = null
@@ -147,6 +178,7 @@ fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP:
 
 fun SingBoxOptions.Rule_DefaultOptions.checkEmpty(): Boolean {
     if (ip_cidr?.isNotEmpty() == true) return false
+    if (ip_is_private == true) return false
     if (domain?.isNotEmpty() == true) return false
     if (rule_set?.isNotEmpty() == true) return false
     if (domain_suffix?.isNotEmpty() == true) return false
@@ -157,6 +189,8 @@ fun SingBoxOptions.Rule_DefaultOptions.checkEmpty(): Boolean {
     if (port?.isNotEmpty() == true) return false
     if (port_range?.isNotEmpty() == true) return false
     if (source_ip_cidr?.isNotEmpty() == true) return false
+    if (network?.isNotEmpty() == true) return false
+    if (protocol?.isNotEmpty() == true) return false
     //
     if (!_hack_custom_config.isNullOrBlank()) return false
     return true

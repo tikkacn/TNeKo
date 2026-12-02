@@ -7,6 +7,9 @@ import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria1Json
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.mieru.normalizeMieruHandshakeMode
+import io.nekohasekai.sagernet.fmt.mieru.normalizeMieruMultiplexing
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.shadowsocks.parseShadowsocks
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
@@ -337,6 +340,14 @@ object RawUpdater : GroupUpdater() {
                                     "cipher" -> if (bean is VMessBean && !bean.isVLESS) bean.encryption =
                                         (opt.value as? String)
 
+                                    "encryption" -> if (bean is VMessBean && bean.isVLESS) {
+                                        (opt.value as? String)?.let {
+                                            if (it.isNotBlank() && it != "none" && it != "auto") {
+                                                bean.vlessEncryption = it
+                                            }
+                                        }
+                                    }
+
                                     "flow" -> if (bean is VMessBean && bean.isVLESS) {
                                         (opt.value as? String)?.let {
                                             if (it.contains("xtls-rprx-vision")) {
@@ -384,9 +395,95 @@ object RawUpdater : GroupUpdater() {
                                     }
 
                                     "network" -> {
-                                        when (opt.value) {
+                                        when (opt.value?.toString()?.lowercase()) {
                                             "h2", "http" -> bean.type = "http"
-                                            "ws", "grpc" -> bean.type = opt.value as String
+                                            "ws", "grpc", "httpupgrade" -> bean.type =
+                                                opt.value.toString().lowercase()
+
+                                            "xhttp", "splithttp" -> bean.type = "xhttp"
+                                        }
+                                    }
+
+                                    "xhttp-opts", "splithttp-opts" -> (opt.value as? Map<String, Any?>)?.also { xhttpMap ->
+                                        bean.type = "xhttp"
+                                        val extraJson = JSONObject()
+                                        for ((k, v) in xhttpMap) {
+                                            if (v == null) continue
+                                            when (k) {
+                                                "host" -> bean.host = v.toString()
+                                                "path" -> bean.path = v.toString()
+                                                "mode" -> bean.xhttpMode = v.toString()
+                                                "extra" -> {
+                                                    when (v) {
+                                                        is String -> {
+                                                            runCatching {
+                                                                val parsed = JSONObject(v)
+                                                                parsed.keys().forEach { ek ->
+                                                                    extraJson.put(ek, parsed.get(ek))
+                                                                }
+                                                            }
+                                                        }
+
+                                                        is Map<*, *> -> {
+                                                            val parsed = yamlValueToJson(v)
+                                                            if (parsed is JSONObject) {
+                                                                parsed.keys().forEach { ek ->
+                                                                    extraJson.put(ek, parsed.get(ek))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                "headers" -> extraJson.put("headers", yamlValueToJson(v))
+                                                "x-padding-bytes", "xPaddingBytes" -> extraJson.put(
+                                                    "xPaddingBytes",
+                                                    v.toString()
+                                                )
+
+                                                "no-grpc-header", "noGRPCHeader" -> extraJson.put(
+                                                    "noGRPCHeader",
+                                                    v.toString() == "true"
+                                                )
+
+                                                "no-sse-header", "noSSEHeader" -> extraJson.put(
+                                                    "noSSEHeader",
+                                                    v.toString() == "true"
+                                                )
+
+                                                "sc-max-each-post-bytes", "scMaxEachPostBytes" -> extraJson.put(
+                                                    "scMaxEachPostBytes",
+                                                    v
+                                                )
+
+                                                "sc-min-posts-interval-ms", "scMinPostsIntervalMs" -> extraJson.put(
+                                                    "scMinPostsIntervalMs",
+                                                    v
+                                                )
+
+                                                "sc-max-buffered-posts", "scMaxBufferedPosts" -> extraJson.put(
+                                                    "scMaxBufferedPosts",
+                                                    v
+                                                )
+
+                                                "sc-stream-up-server-secs", "scStreamUpServerSecs" -> extraJson.put(
+                                                    "scStreamUpServerSecs",
+                                                    v
+                                                )
+
+                                                "xmux", "reuse-settings" -> extraJson.put(
+                                                    "xmux",
+                                                    convertClashXmuxToXray(v)
+                                                )
+
+                                                "download-settings", "downloadSettings" -> extraJson.put(
+                                                    "downloadSettings",
+                                                    convertClashDownloadSettingsToXray(v)
+                                                )
+                                            }
+                                        }
+                                        if (extraJson.length() > 0) {
+                                            bean.xhttpExtra = extraJson.toString()
                                         }
                                     }
 
@@ -487,6 +584,13 @@ object RawUpdater : GroupUpdater() {
                                         }
                                     }
                                 }
+                            }
+                            // Auto-sanitize incompatible flow/mux on XHTTP
+                            if ("xhttp".equals(bean.type, ignoreCase = true)) {
+                                if (bean is VMessBean && bean.isVLESS) {
+                                    bean.encryption = ""
+                                }
+                                bean.enableMux = false
                             }
                             proxies.add(bean)
                         }
@@ -654,6 +758,49 @@ object RawUpdater : GroupUpdater() {
                             }
                             proxies.add(bean)
                         }
+
+                        "mieru" -> {
+                            val bean = MieruBean()
+                            for (opt in proxy) {
+                                if (opt.value == null) continue
+                                when (opt.key.replace("_", "-")) {
+                                    "name" -> bean.name = opt.value.toString()
+                                    "server" -> bean.serverAddress = opt.value.toString()
+                                    "port" -> {
+                                        val p = opt.value.toString().trim()
+                                        if (p.contains("-")) {
+                                            bean.portRange = p
+                                            bean.serverPort = p.substringBefore("-").toIntOrNull() ?: 443
+                                        } else {
+                                            bean.serverPort = p.toIntOrNull() ?: 443
+                                        }
+                                    }
+
+                                    "port-range" -> {
+                                        val p = opt.value.toString().trim()
+                                        if (p.isNotBlank()) {
+                                            bean.portRange = p
+                                            if (bean.serverPort == null || bean.serverPort == 0) {
+                                                bean.serverPort = p.substringBefore("-").toIntOrNull() ?: 443
+                                            }
+                                        }
+                                    }
+
+                                    "transport", "protocol" -> bean.protocol = opt.value.toString().uppercase()
+                                    "username" -> bean.username = opt.value.toString()
+                                    "password" -> bean.password = opt.value.toString()
+                                    "mtu" -> bean.mtu = opt.value.toString().toIntOrNull() ?: 1400
+                                    "multiplexing" -> bean.multiplexing =
+                                        normalizeMieruMultiplexing(opt.value.toString())
+
+                                    "handshake-mode" -> bean.handshakeMode =
+                                        normalizeMieruHandshakeMode(opt.value.toString())
+                                }
+                            }
+                            if (!bean.serverAddress.isNullOrBlank()) {
+                                proxies.add(bean)
+                            }
+                        }
                     }
                 }
 
@@ -805,6 +952,99 @@ object RawUpdater : GroupUpdater() {
 
         proxies.forEach { it.initializeDefaultValues() }
         return proxies
+    }
+
+    private fun yamlValueToJson(value: Any?): Any {
+        return when (value) {
+            null -> JSONObject.NULL
+            is Map<*, *> -> JSONObject().apply {
+                for ((k, v) in value) {
+                    if (k != null && v != null) {
+                        put(k.toString(), yamlValueToJson(v))
+                    }
+                }
+            }
+
+            is List<*> -> JSONArray().apply {
+                for (item in value) {
+                    put(yamlValueToJson(item))
+                }
+            }
+
+            is Boolean, is Int, is Long, is Double, is Float, is String -> value
+            else -> value.toString()
+        }
+    }
+
+    private fun convertClashXmuxToXray(raw: Any?): JSONObject {
+        val out = JSONObject()
+        val map = raw as? Map<*, *> ?: return out
+        for ((k, v) in map) {
+            if (k == null || v == null) continue
+            when (k.toString()) {
+                "max-concurrency", "maxConcurrency" -> out.put("maxConcurrency", v)
+                "max-connections", "maxConnections" -> out.put("maxConnections", v)
+                "c-max-reuse-times", "cMaxReuseTimes" -> out.put("cMaxReuseTimes", v)
+                "h-max-request-times", "hMaxRequestTimes" -> out.put("hMaxRequestTimes", v)
+                "h-max-reusable-secs", "hMaxReusableSecs" -> out.put("hMaxReusableSecs", v)
+                "h-keep-alive-period", "hKeepAlivePeriod" -> out.put("hKeepAlivePeriod", v)
+                else -> out.put(k.toString(), yamlValueToJson(v))
+            }
+        }
+        return out
+    }
+
+    private fun convertClashDownloadSettingsToXray(raw: Any?): JSONObject {
+        val out = JSONObject()
+        val map = raw as? Map<*, *> ?: return out
+        // If already in Xray downloadSettings JSON schema (has address/port/network), pass through recursively
+        if (map.containsKey("address") || map.containsKey("tlsSettings") || map.containsKey("realitySettings")) {
+            return yamlValueToJson(map) as? JSONObject ?: out
+        }
+        map["server"]?.toString()?.let { out.put("address", it) }
+        map["port"]?.toString()?.toIntOrNull()?.let { out.put("port", it) }
+        out.put("network", "xhttp")
+
+        val xhttpSettings = JSONObject()
+        map["host"]?.toString()?.let { xhttpSettings.put("host", it) }
+        map["path"]?.toString()?.let { xhttpSettings.put("path", it) }
+        map["mode"]?.toString()?.let { xhttpSettings.put("mode", it) }
+        (map["xhttp-opts"] as? Map<*, *>)?.let { opts ->
+            opts["host"]?.toString()?.let { xhttpSettings.put("host", it) }
+            opts["path"]?.toString()?.let { xhttpSettings.put("path", it) }
+            opts["mode"]?.toString()?.let { xhttpSettings.put("mode", it) }
+        }
+        if (xhttpSettings.length() > 0) {
+            out.put("xhttpSettings", xhttpSettings)
+        }
+
+        val realityOpts = map["reality-opts"] as? Map<*, *>
+        val isTls = map["tls"]?.toString() == "true"
+        val sni = map["servername"]?.toString() ?: map["sni"]?.toString()
+        val fp = map["client-fingerprint"]?.toString()
+        val alpn = (map["alpn"] as? List<*>)?.mapNotNull { it?.toString() }
+
+        if (realityOpts != null) {
+            out.put("security", "reality")
+            out.put("realitySettings", JSONObject().apply {
+                if (!sni.isNullOrBlank()) put("serverName", sni)
+                put("fingerprint", fp?.takeIf { it.isNotBlank() } ?: "chrome")
+                realityOpts["public-key"]?.toString()?.let { put("publicKey", it) }
+                realityOpts["short-id"]?.toString()?.let { put("shortId", it) }
+                put("spiderX", "")
+            })
+        } else if (isTls) {
+            out.put("security", "tls")
+            out.put("tlsSettings", JSONObject().apply {
+                if (!sni.isNullOrBlank()) put("serverName", sni)
+                if (!fp.isNullOrBlank()) put("fingerprint", fp)
+                if (map["skip-cert-verify"]?.toString() == "true") put("allowInsecure", true)
+                if (!alpn.isNullOrEmpty()) put("alpn", JSONArray(alpn))
+            })
+        } else {
+            out.put("security", "none")
+        }
+        return out
     }
 
 }

@@ -151,6 +151,21 @@ object Key {
 
     const val APP_TLS_VERSION = "appTLSVersion"
     const val ENABLE_CLASH_API = "enableClashAPI"
+
+    const val ROUTE_MODE = "routeMode"
+    const val RULE_ASSET_AUTO_UPDATE = "ruleAssetAutoUpdate"
+    const val RULE_ASSET_AUTO_UPDATE_DELAY = "ruleAssetAutoUpdateDelay"
+    const val RULE_ASSET_LAST_UPDATED = "ruleAssetLastUpdated"
+
+    const val SERVER_MIERU_PORT_RANGE = "serverMieruPortRange"
+    const val SERVER_MIERU_MULTIPLEXING = "serverMieruMultiplexing"
+    const val SERVER_MIERU_HANDSHAKE_MODE = "serverMieruHandshakeMode"
+}
+
+object RouteMode {
+    const val BYPASS_CN = 0
+    const val BLACKLIST = 1
+    const val GLOBAL = 2
 }
 
 object TunImplementation {

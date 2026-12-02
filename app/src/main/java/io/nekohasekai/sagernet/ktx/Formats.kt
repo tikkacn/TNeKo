@@ -217,6 +217,13 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             }.onFailure {
                 Logs.w(it)
             }
+        } else if (startsWith("mierus://") || startsWith("mieru://")) {
+            Logs.d("Try parse mieru link: $this")
+            runCatching {
+                entities.add(io.nekohasekai.sagernet.fmt.mieru.parseMieru(this))
+            }.onFailure {
+                Logs.w(it)
+            }
         }
     }
 

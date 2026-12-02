@@ -105,19 +105,95 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             R.id.action_new_route -> {
                 startActivity(Intent(context, RouteSettingsActivity::class.java))
             }
+
+            R.id.action_route_presets -> {
+                val modes = arrayOf(
+                    getString(R.string.route_mode_bypass_cn),
+                    getString(R.string.route_mode_blacklist),
+                    getString(R.string.route_mode_global),
+                )
+                val current = DataStore.routeMode.coerceIn(0, modes.lastIndex)
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.route_presets)
+                    .setSingleChoiceItems(modes, current) { dialog, which ->
+                        dialog.dismiss()
+                        runOnDefaultDispatcher {
+                            ProfileManager.applyRoutePreset(which, notify = false)
+                            ruleAdapter.reload()
+                            onMainDispatcher {
+                                snackbar(getString(R.string.route_presets_applied, modes[which])).show()
+                                needReload()
+                            }
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+
+            R.id.action_add_builtin_ruleset -> {
+                val specs = moe.matsuri.nb4a.RuleSetManager.builtinRuleSets
+                val labels = specs.map { "${getString(it.nameRes)} (ruleset:${it.id})" }.toTypedArray()
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.route_add_builtin_ruleset)
+                    .setItems(labels) { _, which ->
+                        val spec = specs[which]
+                        runOnDefaultDispatcher {
+                            val rule = RuleEntity(
+                                name = getString(spec.nameRes),
+                                domains = if (spec.isIpOnly) "" else "ruleset:${spec.id}",
+                                ip = if (spec.isIpOnly) "ruleset:${spec.id}" else "",
+                                outbound = spec.defaultOutbound,
+                                enabled = true,
+                            )
+                            ProfileManager.createRule(rule)
+                            onMainDispatcher {
+                                needReload()
+                            }
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+
+            R.id.action_update_assets -> {
+                snackbar(R.string.route_assets_updating).show()
+                runOnDefaultDispatcher {
+                    val summary = moe.matsuri.nb4a.RuleSetManager.updateAllAssets(force = true)
+                    if (summary.updatedCount > 0) {
+                        DataStore.ruleAssetLastUpdated = System.currentTimeMillis() / 1000L
+                    }
+                    onMainDispatcher {
+                        snackbar(
+                            getString(
+                                R.string.route_assets_update_done,
+                                summary.updatedCount,
+                                summary.skippedCount,
+                                summary.failedCount,
+                            )
+                        ).show()
+                        if (summary.updatedCount > 0) {
+                            needReload()
+                        }
+                    }
+                }
+            }
+
             R.id.action_reset_route -> {
                 MaterialAlertDialogBuilder(activity).setTitle(R.string.confirm)
                     .setMessage(R.string.clear_profiles_message)
                     .setPositiveButton(R.string.yes) { _, _ ->
                         runOnDefaultDispatcher {
-                            SagerDatabase.rulesDao.reset()
-                            DataStore.rulesFirstCreate = false
+                            ProfileManager.applyRoutePreset(DataStore.routeMode, notify = false)
                             ruleAdapter.reload()
+                            onMainDispatcher {
+                                needReload()
+                            }
                         }
                     }
                     .setNegativeButton(R.string.no, null)
                     .show()
             }
+
             R.id.action_manage_assets -> {
                 startActivity(Intent(requireContext(), AssetsActivity::class.java))
             }

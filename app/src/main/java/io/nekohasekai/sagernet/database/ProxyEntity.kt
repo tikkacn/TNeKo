@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.fmt.hysteria.*
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
+import io.nekohasekai.sagernet.fmt.mieru.toUri
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.naive.toUri
@@ -184,8 +185,11 @@ data class ProxyEntity(
         TYPE_SOCKS -> socksBean!!.protocolName()
         TYPE_HTTP -> if (httpBean!!.isTLS()) "HTTPS" else "HTTP"
         TYPE_SS -> "Shadowsocks"
-        TYPE_VMESS -> if (vmessBean!!.isVLESS) "VLESS" else "VMess"
-        TYPE_TROJAN -> "Trojan"
+        TYPE_VMESS -> {
+            val base = if (vmessBean!!.isVLESS) "VLESS" else "VMess"
+            if ("xhttp".equals(vmessBean!!.type, ignoreCase = true)) "$base (XHTTP)" else base
+        }
+        TYPE_TROJAN -> if ("xhttp".equals(trojanBean!!.type, ignoreCase = true)) "Trojan (XHTTP)" else "Trojan"
         TYPE_TROJAN_GO -> "Trojan-Go"
         TYPE_MIERU -> "Mieru"
         TYPE_NAIVE -> "Naïve"
@@ -253,6 +257,7 @@ data class ProxyEntity(
             is VMessBean -> toUriVMessVLESSTrojan(false)
             is TrojanBean -> toUriVMessVLESSTrojan(true)
             is TrojanGoBean -> toUri()
+            is MieruBean -> toUri()
             is NaiveBean -> toUri()
             is HysteriaBean -> toUri()
             is TuicBean -> toUri()
@@ -274,8 +279,9 @@ data class ProxyEntity(
                     name = "profiles.txt"
                 }
 
+                val xrayEntries = mutableListOf<io.nekohasekai.sagernet.fmt.v2ray.XrayOutboundEntry>()
                 for ((chain) in config.externalIndex) {
-                    chain.entries.forEachIndexed { index, (port, profile) ->
+                    chain.entries.forEachIndexed { _, (port, profile) ->
                         when (val bean = profile.requireBean()) {
                             is TrojanGoBean -> {
                                 append("\n\n")
@@ -296,8 +302,24 @@ data class ProxyEntity(
                                 append("\n\n")
                                 append(bean.buildHysteria1Config(port, null))
                             }
+
+                            is io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean -> {
+                                if (bean.needExternal()) {
+                                    xrayEntries.add(
+                                        io.nekohasekai.sagernet.fmt.v2ray.XrayOutboundEntry(
+                                            port,
+                                            bean,
+                                            config.xhttpDownloadMap[port]
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
+                }
+                if (xrayEntries.isNotEmpty()) {
+                    append("\n\n")
+                    append(io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig(xrayEntries))
                 }
             }.toString()
         } to name
@@ -310,6 +332,8 @@ data class ProxyEntity(
             TYPE_NAIVE -> true
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
             TYPE_NEKO -> true
+            TYPE_VMESS -> vmessBean?.needExternal() == true
+            TYPE_TROJAN -> trojanBean?.needExternal() == true
             else -> false
         }
     }

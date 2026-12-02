@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.bg.GuardedProcessPool
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.fmt.ConfigBuildResult
+import io.nekohasekai.sagernet.fmt.LOCALHOST
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.buildHysteria1Config
@@ -16,6 +17,9 @@ import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
+import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
+import io.nekohasekai.sagernet.fmt.v2ray.XrayOutboundEntry
+import io.nekohasekai.sagernet.fmt.v2ray.buildXrayConfig
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager
 import kotlinx.coroutines.*
@@ -23,6 +27,8 @@ import libcore.BoxInstance
 import libcore.Libcore
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 abstract class BoxInstance(
     val profile: ProxyEntity
@@ -34,6 +40,8 @@ abstract class BoxInstance(
     val pluginPath = hashMapOf<String, PluginManager.InitResult>()
     val pluginConfigs = hashMapOf<Int, Pair<Int, String>>()
     val externalInstances = hashMapOf<Int, AbstractInstance>()
+    private var consolidatedXrayConfig: String? = null
+    private val xrayPorts = ArrayList<Int>()
     open lateinit var processes: GuardedProcessPool
     private var cacheFiles = ArrayList<File>()
     fun isInitialized(): Boolean {
@@ -54,8 +62,12 @@ abstract class BoxInstance(
 
     open suspend fun init() {
         buildConfig()
+        val xrayEntries = ArrayList<XrayOutboundEntry>()
+        xrayPorts.clear()
+        consolidatedXrayConfig = null
+
         for ((chain) in config.externalIndex) {
-            chain.entries.forEachIndexed { index, (port, profile) ->
+            chain.entries.forEachIndexed { _, (port, profile) ->
                 when (val bean = profile.requireBean()) {
                     is TrojanGoBean -> {
                         initPlugin("trojan-go-plugin")
@@ -83,22 +95,59 @@ abstract class BoxInstance(
                             }
                         }
                     }
+
+                    is StandardV2RayBean -> {
+                        if (bean.needExternal()) {
+                            initPlugin("xray-plugin")
+                            xrayEntries.add(
+                                XrayOutboundEntry(
+                                    localPort = port,
+                                    bean = bean,
+                                    downloadMappedEndpoint = config.xhttpDownloadMap[port],
+                                )
+                            )
+                            xrayPorts.add(port)
+                        }
+                    }
                 }
             }
         }
+
+        if (xrayEntries.isNotEmpty()) {
+            consolidatedXrayConfig = buildXrayConfig(xrayEntries, DataStore.logLevel)
+        }
+
         loadConfig()
     }
 
     override fun launch() {
-        // TODO move, this is not box
         val cacheDir = File(SagerNet.application.cacheDir, "tmpcfg")
         cacheDir.mkdirs()
 
+        val portsToWait = ArrayList<Int>()
+
+        // Launch ONE consolidated Xray-core process for all XHTTP / VLESS-Encryption outbounds
+        consolidatedXrayConfig?.let { xrayJson ->
+            val configFile = File(
+                cacheDir, "xray_" + SystemClock.elapsedRealtime() + ".json"
+            )
+            configFile.parentFile?.mkdirs()
+            configFile.writeText(xrayJson)
+            cacheFiles.add(configFile)
+
+            val commands = mutableListOf(
+                initPlugin("xray-plugin").path, "run", "-c", configFile.absolutePath
+            )
+            processes.start(commands)
+            portsToWait.addAll(xrayPorts)
+        }
+
+        val hasProtectSocket = File(SagerNet.application.noBackupFilesDir, "protect_path").exists()
+
         for ((chain) in config.externalIndex) {
-            chain.entries.forEachIndexed { index, (port, profile) ->
+            chain.entries.forEachIndexed { _, (port, profile) ->
                 val bean = profile.requireBean()
-                val needChain = index != chain.size - 1
-                val (profileType, config) = pluginConfigs[port] ?: (0 to "")
+                val (_, config) = pluginConfigs[port] ?: (0 to "")
 
                 when {
                     externalInstances.containsKey(port) -> {
@@ -118,6 +167,7 @@ abstract class BoxInstance(
                         )
 
                         processes.start(commands)
+                        portsToWait.add(port)
                     }
 
                     bean is MieruBean -> {
@@ -131,13 +181,16 @@ abstract class BoxInstance(
 
                         val envMap = mutableMapOf<String, String>()
                         envMap["MIERU_CONFIG_JSON_FILE"] = configFile.absolutePath
-                        envMap["MIERU_PROTECT_PATH"] = "protect_path"
+                        if (hasProtectSocket) {
+                            envMap["MIERU_PROTECT_PATH"] = "protect_path"
+                        }
 
                         val commands = mutableListOf(
                             initPlugin("mieru-plugin").path, "run",
                         )
 
                         processes.start(commands, envMap)
+                        portsToWait.add(port)
                     }
 
                     bean is NaiveBean -> {
@@ -168,6 +221,7 @@ abstract class BoxInstance(
                         )
 
                         processes.start(commands, envMap)
+                        portsToWait.add(port)
                     }
 
                     bean is HysteriaBean -> {
@@ -194,12 +248,45 @@ abstract class BoxInstance(
                         }
 
                         processes.start(commands)
+                        portsToWait.add(port)
                     }
                 }
             }
         }
 
+        if (portsToWait.isNotEmpty()) {
+            waitForLocalPorts(portsToWait)
+        }
+
         box.start()
+    }
+
+    private fun waitForLocalPorts(ports: List<Int>, timeoutMs: Long = 3000L) {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        val pending = ports.toMutableSet()
+        while (pending.isNotEmpty() && SystemClock.elapsedRealtime() < deadline) {
+            val iter = pending.iterator()
+            while (iter.hasNext()) {
+                val p = iter.next()
+                try {
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(LOCALHOST, p), 50)
+                    }
+                    iter.remove()
+                } catch (_: Exception) {
+                }
+            }
+            if (pending.isNotEmpty()) {
+                try {
+                    Thread.sleep(25)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }
+        if (pending.isNotEmpty()) {
+            Logs.w("Local plugin ports not ready within ${timeoutMs}ms: $pending")
+        }
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")

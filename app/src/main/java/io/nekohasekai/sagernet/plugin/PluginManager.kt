@@ -40,15 +40,20 @@ object PluginManager {
     }
 
     private fun initNative(pluginId: String): InitResult? {
+        // Prefer built-in native binaries (e.g. libxray.so, libmieru.so) bundled in the APK
+        try {
+            initNativeInternal(pluginId)?.let {
+                val info = ProviderInfo().apply { authority = Plugins.AUTHORITIES_PREFIX_NEKO_EXE }
+                return InitResult(it, info)
+            }
+        } catch (t: Throwable) {
+            Logs.w("initNativeInternal failed", t)
+        }
+
         val info = Plugins.getPlugin(pluginId) ?: return null
 
-        // internal so
+        // internal so fallback
         if (info.applicationInfo == null) {
-            try {
-                initNativeInternal(pluginId)?.let { return InitResult(it, info) }
-            } catch (t: Throwable) {
-                Logs.w("initNativeInternal failed", t)
-            }
             return null
         }
 
@@ -62,6 +67,10 @@ object PluginManager {
         return null
     }
 
+    fun hasInternalBinary(pluginId: String): Boolean {
+        return initNativeInternal(pluginId) != null
+    }
+
     private fun initNativeInternal(pluginId: String): String? {
         fun soIfExist(soName: String): String? {
             val f = File(SagerNet.application.applicationInfo.nativeLibraryDir, soName)
@@ -73,6 +82,8 @@ object PluginManager {
         return when (pluginId) {
             "hysteria-plugin" -> soIfExist("libhysteria.so")
             "hysteria2-plugin" -> soIfExist("libhysteria2.so")
+            "mieru-plugin" -> soIfExist("libmieru.so")
+            "xray-plugin" -> soIfExist("libxray.so")
             else -> null
         }
     }

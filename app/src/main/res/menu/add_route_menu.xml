@@ -7,12 +7,23 @@
         android:title="@string/route_add"
         app:showAsAction="ifRoom" />
     <item
-        android:id="@+id/action_reset_route"
-        android:title="@string/route_reset"
+        android:id="@+id/action_route_presets"
+        android:title="@string/route_presets"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_add_builtin_ruleset"
+        android:title="@string/route_add_builtin_ruleset"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_update_assets"
+        android:title="@string/route_update_all_assets"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_manage_assets"
         android:title="@string/route_manage_assets"
         app:showAsAction="never" />
-
+    <item
+        android:id="@+id/action_reset_route"
+        android:title="@string/route_reset"
+        app:showAsAction="never" />
 </menu>

@@ -14,12 +14,20 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     //////// End of VMess & VLESS ////////
 
-    // "V2Ray Transport" tcp/http/ws/quic/grpc/httpupgrade
+    // "V2Ray Transport" tcp/http/ws/quic/grpc/httpupgrade/xhttp
     public String type;
 
     public String host;
 
     public String path;
+
+    // --------------------------------------- xhttp
+
+    public String xhttpMode;
+
+    public String xhttpExtra;
+
+    public String vlessEncryption;
 
     // --------------------------------------- tls?
 
@@ -73,12 +81,16 @@ public abstract class StandardV2RayBean extends AbstractBean {
         if (JavaUtil.isNullOrBlank(uuid)) uuid = "";
 
         if (JavaUtil.isNullOrBlank(type)) type = "tcp";
-        else if ("h2".equals(type)) type = "http";
+        else if ("h2".equalsIgnoreCase(type)) type = "http";
+        else if ("splithttp".equalsIgnoreCase(type)) type = "xhttp";
 
         type = type.toLowerCase();
 
         if (JavaUtil.isNullOrBlank(host)) host = "";
         if (JavaUtil.isNullOrBlank(path)) path = "";
+        if (JavaUtil.isNullOrBlank(xhttpMode)) xhttpMode = "auto";
+        if (xhttpExtra == null) xhttpExtra = "";
+        if (vlessEncryption == null) vlessEncryption = "";
 
         if (JavaUtil.isNullOrBlank(security)) {
             if (this instanceof TrojanBean) {
@@ -112,7 +124,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(4);
+        output.writeInt(5);
         super.serialize(output);
         output.writeString(uuid);
         output.writeString(encryption);
@@ -143,6 +155,13 @@ public abstract class StandardV2RayBean extends AbstractBean {
                 output.writeString(path);
                 break;
             }
+            case "xhttp": {
+                output.writeString(host);
+                output.writeString(path);
+                output.writeString(xhttpMode);
+                output.writeString(xhttpExtra);
+                break;
+            }
         }
 
         output.writeString(security);
@@ -165,6 +184,8 @@ public abstract class StandardV2RayBean extends AbstractBean {
         output.writeBoolean(muxPadding);
         output.writeInt(muxType);
         output.writeInt(muxConcurrency);
+
+        output.writeString(vlessEncryption);
     }
 
     @Override
@@ -203,6 +224,13 @@ public abstract class StandardV2RayBean extends AbstractBean {
                     input.readString();
                     input.readString();
                 }
+                break;
+            }
+            case "xhttp": {
+                host = input.readString();
+                path = input.readString();
+                xhttpMode = input.readString();
+                xhttpExtra = input.readString();
                 break;
             }
         }
@@ -256,12 +284,26 @@ public abstract class StandardV2RayBean extends AbstractBean {
             muxType = input.readInt();
             muxConcurrency = input.readInt();
         }
+
+        if (version >= 5) {
+            vlessEncryption = input.readString();
+        }
     }
 
     public boolean isVLESS() {
         if (this instanceof VMessBean) {
             Integer aid = ((VMessBean) this).alterId;
             return aid != null && aid == -1;
+        }
+        return false;
+    }
+
+    public boolean needExternal() {
+        if ("xhttp".equalsIgnoreCase(type) || "splithttp".equalsIgnoreCase(type)) {
+            return true;
+        }
+        if (isVLESS() && !JavaUtil.isNullOrBlank(vlessEncryption) && !"none".equalsIgnoreCase(vlessEncryption.trim())) {
+            return true;
         }
         return false;
     }

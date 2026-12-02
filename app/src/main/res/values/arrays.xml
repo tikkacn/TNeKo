@@ -264,6 +264,14 @@
         <item>quic</item>
         <item>grpc</item>
         <item>httpupgrade</item>
+        <item>xhttp</item>
+    </string-array>
+
+    <string-array name="xhttp_mode_value">
+        <item>auto</item>
+        <item>packet-up</item>
+        <item>stream-up</item>
+        <item>stream-one</item>
     </string-array>
 
     <string-array name="trojan_go_networks_entry">
@@ -528,6 +536,44 @@
         <item>@string/off</item>
         <item>@string/sniff_routing</item>
         <item>@string/sniff_override</item>
+    </string-array>
+
+    <string-array name="mieru_multiplexing_value" translatable="false">
+        <item>MULTIPLEXING_OFF</item>
+        <item>MULTIPLEXING_LOW</item>
+        <item>MULTIPLEXING_MIDDLE</item>
+        <item>MULTIPLEXING_HIGH</item>
+    </string-array>
+
+    <string-array name="mieru_handshake_mode_value" translatable="false">
+        <item>HANDSHAKE_STANDARD</item>
+        <item>HANDSHAKE_NO_WAIT</item>
+    </string-array>
+
+    <string-array name="route_mode_entry">
+        <item>@string/route_mode_bypass_cn</item>
+        <item>@string/route_mode_blacklist</item>
+        <item>@string/route_mode_global</item>
+    </string-array>
+
+    <string-array name="route_mode_value" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+
+    <string-array name="rule_asset_update_delay_entry">
+        <item>@string/rule_asset_delay_12h</item>
+        <item>@string/rule_asset_delay_24h</item>
+        <item>@string/rule_asset_delay_3d</item>
+        <item>@string/rule_asset_delay_7d</item>
+    </string-array>
+
+    <string-array name="rule_asset_update_delay_value" translatable="false">
+        <item>720</item>
+        <item>1440</item>
+        <item>4320</item>
+        <item>10080</item>
     </string-array>
 
 </resources>

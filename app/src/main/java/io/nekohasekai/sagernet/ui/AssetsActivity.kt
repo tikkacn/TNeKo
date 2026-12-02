@@ -65,7 +65,7 @@ class AssetsActivity : ThemedActivity() {
                 recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder
             ): Int {
                 val index = viewHolder.bindingAdapterPosition
-                if (index < 2) return 0
+                if (index < 3) return 0
                 return super.getSwipeDirs(recyclerView, viewHolder)
             }
 
@@ -88,7 +88,8 @@ class AssetsActivity : ThemedActivity() {
         return Snackbar.make(layout.coordinator, text, Snackbar.LENGTH_LONG)
     }
 
-    val assetNames = arrayOf("geoip.db", "geosite.db")
+    private val builtinRulesetMarker = "ruleset.srs"
+    val assetNames = arrayOf("geoip.db", "geosite.db", builtinRulesetMarker)
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.import_asset_menu, menu)
@@ -104,11 +105,15 @@ class AssetsActivity : ThemedActivity() {
                 .substringAfterLast('/')
                 .substringAfter(':')
 
-            if (!fileName.endsWith(".db")) {
+            if (!fileName.endsWith(".db") && !fileName.endsWith(".srs")) {
                 alert(getString(R.string.route_not_asset, fileName)).show()
                 return@registerForActivityResult
             }
-            val filesDir = getExternalFilesDir(null) ?: filesDir
+            val filesDir = if (fileName.endsWith(".srs")) {
+                moe.matsuri.nb4a.RuleSetManager.getRuleSetDir()
+            } else {
+                getExternalFilesDir(null) ?: filesDir
+            }
 
             runOnDefaultDispatcher {
                 val outFile = File(filesDir, fileName).apply {
@@ -117,12 +122,14 @@ class AssetsActivity : ThemedActivity() {
 
                 contentResolver.openInputStream(file)?.use(outFile.outputStream())
 
-                File(outFile.parentFile, outFile.nameWithoutExtension + ".version.txt").apply {
-                    if (isFile) delete()
-                    createNewFile()
-                    val fw = FileWriter(this)
-                    fw.write("Custom")
-                    fw.close()
+                if (fileName.endsWith(".db")) {
+                    File(outFile.parentFile, outFile.nameWithoutExtension + ".version.txt").apply {
+                        if (isFile) delete()
+                        createNewFile()
+                        val fw = FileWriter(this)
+                        fw.write("Custom")
+                        fw.close()
+                    }
                 }
 
                 adapter.reloadAssets()
@@ -133,6 +140,34 @@ class AssetsActivity : ThemedActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_update_all -> {
+                if (updating.get() > 0) return true
+                updating.incrementAndGet()
+                layout.refreshLayout.isEnabled = false
+                snackbar(R.string.route_assets_updating).show()
+                runOnDefaultDispatcher {
+                    val summary = moe.matsuri.nb4a.RuleSetManager.updateAllAssets(force = true)
+                    if (summary.updatedCount > 0) {
+                        DataStore.ruleAssetLastUpdated = System.currentTimeMillis() / 1000L
+                    }
+                    adapter.reloadAssets()
+                    onMainDispatcher {
+                        if (updating.decrementAndGet() == 0) {
+                            layout.refreshLayout.isEnabled = true
+                        }
+                        snackbar(
+                            getString(
+                                R.string.route_assets_update_done,
+                                summary.updatedCount,
+                                summary.skippedCount,
+                                summary.failedCount,
+                            )
+                        ).show()
+                    }
+                }
+                return true
+            }
+
             R.id.action_import_file -> {
                 startFilesForResult(importFile, "*/*")
                 return true
@@ -151,13 +186,21 @@ class AssetsActivity : ThemedActivity() {
         }
 
         fun reloadAssets() {
+            moe.matsuri.nb4a.RuleSetManager.ensureExtracted()
             val filesDir = getExternalFilesDir(null) ?: filesDir
             val files = filesDir.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".db") && it.name !in assetNames }
+            val customSrs = moe.matsuri.nb4a.RuleSetManager.getRuleSetDir().listFiles()
+                ?.filter { f ->
+                    f.isFile && f.name.endsWith(".srs") &&
+                        moe.matsuri.nb4a.RuleSetManager.builtinRuleSets.none { "${it.id}.srs" == f.name }
+                }
             assets.clear()
+            assets.add(File(filesDir, builtinRulesetMarker))
             assets.add(File(filesDir, "geoip.db"))
             assets.add(File(filesDir, "geosite.db"))
             if (files != null) assets.addAll(files)
+            if (customSrs != null) assets.addAll(customSrs)
 
             layout.refreshLayout.post {
                 notifyDataSetChanged()
@@ -205,6 +248,42 @@ class AssetsActivity : ThemedActivity() {
 
         fun bind(file: File) {
             this.file = file
+
+            if (file.name == builtinRulesetMarker) {
+                binding.assetName.text = "ruleset (${moe.matsuri.nb4a.RuleSetManager.builtinRuleSets.size} .srs)"
+                val localVersion = moe.matsuri.nb4a.RuleSetManager.getLocalVersion()
+                binding.assetStatus.text = getString(R.string.route_asset_status, localVersion)
+                binding.rulesUpdate.isInvisible = false
+                binding.rulesUpdate.setOnClickListener {
+                    updating.incrementAndGet()
+                    layout.refreshLayout.isEnabled = false
+                    binding.subscriptionUpdateProgress.isInvisible = false
+                    binding.rulesUpdate.isInvisible = true
+                    runOnDefaultDispatcher {
+                        val summary = moe.matsuri.nb4a.RuleSetManager.updateAllRuleSets(force = true)
+                        if (summary.updatedCount > 0) {
+                            DataStore.ruleAssetLastUpdated = System.currentTimeMillis() / 1000L
+                        }
+                        adapter.reloadAssets()
+                        onMainDispatcher {
+                            binding.rulesUpdate.isInvisible = false
+                            binding.subscriptionUpdateProgress.isInvisible = true
+                            if (updating.decrementAndGet() == 0) {
+                                layout.refreshLayout.isEnabled = true
+                            }
+                            snackbar(
+                                getString(
+                                    R.string.route_assets_update_done,
+                                    summary.updatedCount,
+                                    summary.skippedCount,
+                                    summary.failedCount,
+                                )
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
 
             binding.assetName.text = file.name
             val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")

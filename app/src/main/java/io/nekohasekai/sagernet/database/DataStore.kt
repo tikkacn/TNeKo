@@ -119,6 +119,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var enableFakeDns by configurationStore.boolean(Key.ENABLE_FAKEDNS) { true }
 
     var rulesProvider by configurationStore.stringToInt(Key.RULES_PROVIDER)
+    var routeMode by configurationStore.stringToInt(Key.ROUTE_MODE) { RouteMode.BYPASS_CN }
+    var ruleAssetAutoUpdate by configurationStore.boolean(Key.RULE_ASSET_AUTO_UPDATE) { true }
+    var ruleAssetAutoUpdateDelay by configurationStore.stringToInt(Key.RULE_ASSET_AUTO_UPDATE_DELAY) { 1440 }
+    var ruleAssetLastUpdated by configurationStore.long(Key.RULE_ASSET_LAST_UPDATED) { 0L }
     var logLevel by configurationStore.stringToInt(Key.LOG_LEVEL)
     var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
     var acquireWakeLock by configurationStore.boolean(Key.ACQUIRE_WAKE_LOCK)
@@ -216,6 +220,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var serverCongestionController by profileCacheStore.string(Key.SERVER_CONGESTION_CONTROLLER)
     var serverDisableSNI by profileCacheStore.boolean(Key.SERVER_DISABLE_SNI)
     var serverReduceRTT by profileCacheStore.boolean(Key.SERVER_REDUCE_RTT)
+
+    var serverMieruPortRange by profileCacheStore.string(Key.SERVER_MIERU_PORT_RANGE)
+    var serverMieruMultiplexing by profileCacheStore.string(Key.SERVER_MIERU_MULTIPLEXING)
+    var serverMieruHandshakeMode by profileCacheStore.string(Key.SERVER_MIERU_HANDSHAKE_MODE)
 
     var routeName by profileCacheStore.string(Key.ROUTE_NAME)
     var routeDomain by profileCacheStore.string(Key.ROUTE_DOMAIN)

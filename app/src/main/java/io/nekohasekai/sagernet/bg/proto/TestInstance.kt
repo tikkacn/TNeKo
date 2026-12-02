@@ -27,10 +27,6 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                     try {
                         init()
                         launch()
-                        if (processes.processCount > 0) {
-                            // wait for plugin start
-                            delay(500)
-                        }
                         c.tryResume(Libcore.urlTest(box, link, timeout))
                     } catch (e: Exception) {
                         c.tryResumeWithException(e)

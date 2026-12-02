@@ -40,7 +40,7 @@ jobs:
 
       - name: Compute LibCore Cache Key
         run: |
-          find buildScript libcore/*.sh -type f | sort | xargs cat | sha1sum > golang_status
+          find buildScript/init buildScript/lib/core libcore/*.sh -type f | sort | xargs cat | sha1sum > golang_status
           git ls-files libcore | sort | xargs cat | sha1sum > libcore_status
 
       - name: Restore LibCore Cache
@@ -67,10 +67,43 @@ jobs:
           path: app/libs/libcore.aar
           retention-days: 1
 
+  plugins:
+    name: Build Built-in Engines (Xray & Mieru)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore Built-in Engines Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: app/executableSo
+          key: tneko-plugins-${{ hashFiles('.github/workflows/release.yml', 'buildScript/lib/plugins.sh', 'buildScript/init/env.sh', 'buildScript/init/env_ndk.sh') }}
+
+      - name: Setup Go
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '^1.25'
+
+      - name: Build Built-in Xray & Mieru
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./run lib plugins
+
+      - name: Upload Built-in Engines Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: builtin-plugins
+          path: app/executableSo
+          retention-days: 1
+
   build:
     name: Build TNeKo APKs
     runs-on: ubuntu-latest
-    needs: libcore
+    needs:
+      - libcore
+      - plugins
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -86,6 +119,15 @@ jobs:
         with:
           name: libcore-aar
           path: app/libs
+
+      - name: Download Built-in Engines Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: builtin-plugins
+          path: app/executableSo
+
+      - name: Ensure Executable Permissions on Built-in Engines
+        run: chmod -R +x app/executableSo
 
       - name: Cache Gradle
         uses: actions/cache@v4

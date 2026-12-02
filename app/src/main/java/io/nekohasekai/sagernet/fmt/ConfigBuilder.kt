@@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.fmt.ConfigBuildResult.IndexEntity
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.buildSingBoxOutboundHysteriaBean
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.shadowsocks.buildSingBoxOutboundShadowsocksBean
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
@@ -21,10 +22,12 @@ import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.tuic.buildSingBoxOutboundTuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
+import io.nekohasekai.sagernet.fmt.v2ray.extractXhttpDownloadTarget
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxOutboundWireguardBean
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.mkPort
+import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.utils.PackageCache
 import moe.matsuri.nb4a.*
 import moe.matsuri.nb4a.SingBoxOptions.*
@@ -55,6 +58,7 @@ class ConfigBuildResult(
     var trafficMap: Map<String, List<ProxyEntity>>,
     var profileTagMap: Map<Long, String>,
     val selectorGroupId: Long,
+    val xhttpDownloadMap: Map<Int, Pair<String, Int>> = emptyMap(),
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -62,6 +66,10 @@ class ConfigBuildResult(
 fun buildConfig(
     proxy: ProxyEntity, forTest: Boolean = false, forExport: Boolean = false
 ): ConfigBuildResult {
+
+    if (!forTest) {
+        RuleSetManager.ensureExtracted()
+    }
 
     if (proxy.type == TYPE_CONFIG) {
         val bean = proxy.requireBean() as ConfigBean
@@ -81,6 +89,7 @@ fun buildConfig(
     val tagMap = HashMap<Long, String>()
     val globalOutbounds = HashMap<Long, String>()
     val selectorNames = ArrayList<String>()
+    val xhttpDownloadMap = HashMap<Int, Pair<String, Int>>()
     val group = SagerDatabase.groupDao.getById(proxy.groupId)
 
     fun ProxyEntity.resolveChainInternal(): MutableList<ProxyEntity> {
@@ -256,7 +265,7 @@ fun buildConfig(
 
             var currentOutbound: SingBoxOption
             lateinit var pastOutbound: SingBoxOption
-            lateinit var pastInboundTag: String
+            val pastInboundTags = ArrayList<String>()
             var pastEntity: ProxyEntity? = null
             val externalChainMap = LinkedHashMap<Int, ProxyEntity>()
             externalIndexMap.add(IndexEntity(externalChainMap))
@@ -303,10 +312,13 @@ fun buildConfig(
                 if (index > 0) {
                     // chain route/proxy rules
                     if (pastEntity!!.needExternal()) {
-                        route.rules.add(Rule_DefaultOptions().apply {
-                            inbound = listOf(pastInboundTag)
-                            outbound = tagOut
-                        })
+                        if (pastInboundTags.isNotEmpty()) {
+                            route.rules.add(Rule_DefaultOptions().apply {
+                                inbound = ArrayList(pastInboundTags)
+                                outbound = tagOut
+                            })
+                            pastInboundTags.clear()
+                        }
                     } else {
                         pastOutbound._hack_config_map["detour"] = tagOut
                     }
@@ -324,8 +336,10 @@ fun buildConfig(
                     globalOutbounds[proxyEntity.id] = tagOut
                 }
 
+                var externalLocalPort = 0
                 if (proxyEntity.needExternal()) { // externel outbound
                     val localPort = mkPort()
+                    externalLocalPort = localPort
                     externalChainMap[localPort] = proxyEntity
                     currentOutbound = Outbound_SocksOptions().apply {
                         type = "socks"
@@ -414,12 +428,15 @@ fun buildConfig(
                     if (index == profileList.lastIndex) {
                         val pluginId = when (bean) {
                             is HysteriaBean -> if (bean.protocolVersion == 1) "hysteria-plugin" else "hysteria2-plugin"
+                            is MieruBean -> "mieru-plugin"
                             else -> ""
                         }
-                        if (Plugins.isUsingMatsuriExe(pluginId)) {
-                            needExternal = false
-                        } else if (Plugins.getPluginExternal(pluginId) != null) {
-                            throw Exception("You are using an unsupported $pluginId, please download the correct plugin.")
+                        if (pluginId.isNotEmpty()) {
+                            if (PluginManager.hasInternalBinary(pluginId) || Plugins.isUsingMatsuriExe(pluginId)) {
+                                needExternal = false
+                            } else if (Plugins.getPluginExternal(pluginId) != null) {
+                                throw Exception("You are using an unsupported $pluginId, please download the correct plugin.")
+                            }
                         }
                     }
                     if (needExternal) {
@@ -436,7 +453,7 @@ fun buildConfig(
                             override_address = bean.serverAddress
                             override_port = bean.serverPort
 
-                            pastInboundTag = tag
+                            pastInboundTags.add(tag)
 
                             // no chain rule and not outbound, so need to set to direct
                             if (index == profileList.lastIndex) {
@@ -446,6 +463,36 @@ fun buildConfig(
                                 })
                             }
                         })
+
+                        // Also map split uplink/downlink XHTTP downloadSettings target if present
+                        if (bean is StandardV2RayBean && externalLocalPort > 0) {
+                            extractXhttpDownloadTarget(bean.xhttpExtra)?.let { (dlAddr, dlPort) ->
+                                if (!dlAddr.isIpAddress()) {
+                                    domainListDNSDirectForce.add("full:$dlAddr")
+                                }
+                                val dlMappingPort = mkPort()
+                                xhttpDownloadMap[externalLocalPort] = LOCALHOST to dlMappingPort
+
+                                inbounds.add(Inbound_DirectOptions().apply {
+                                    type = "direct"
+                                    listen = LOCALHOST
+                                    listen_port = dlMappingPort
+                                    tag = "$chainTag-dl-mapping-${proxyEntity.id}"
+
+                                    override_address = dlAddr
+                                    override_port = dlPort
+
+                                    pastInboundTags.add(tag)
+
+                                    if (index == profileList.lastIndex) {
+                                        route.rules.add(Rule_DefaultOptions().apply {
+                                            inbound = listOf(tag)
+                                            outbound = TAG_DIRECT
+                                        })
+                                    }
+                                })
+                            }
+                        }
                     }
                 }
 
@@ -673,7 +720,11 @@ fun buildConfig(
             })
         }
 
-        dns.final_ = if (forTest) "dns-direct" else "dns-remote"
+        val isBlacklistMode = !forTest && DataStore.routeMode == RouteMode.BLACKLIST
+        if (!forTest) {
+            route.final_ = if (isBlacklistMode) TAG_BYPASS else TAG_PROXY
+        }
+        dns.final_ = if (forTest || isBlacklistMode) "dns-direct" else "dns-remote"
 
         // dns object user rules
         if (enableDnsRouting) {
@@ -718,11 +769,14 @@ fun buildConfig(
                     tag = "dns-fake"
                     strategy = "ipv4_only"
                 })
-                dns.rules.add(DNSRule_DefaultOptions().apply {
-                    inbound = listOf("tun-in")
-                    server = "dns-fake"
-                    disable_cache = true
-                })
+                // Only add catch-all FakeIP rule when unmatched traffic goes to proxy
+                if (!isBlacklistMode) {
+                    dns.rules.add(DNSRule_DefaultOptions().apply {
+                        inbound = listOf("tun-in")
+                        server = "dns-fake"
+                        disable_cache = true
+                    })
+                }
             }
             // avoid loopback
             dns.rules.add(0, DNSRule_DefaultOptions().apply {
@@ -748,7 +802,8 @@ fun buildConfig(
             proxy.id,
             trafficMap,
             tagMap,
-            if (buildSelector) group.id else -1L
+            if (buildSelector) group.id else -1L,
+            xhttpDownloadMap
         )
     }
 

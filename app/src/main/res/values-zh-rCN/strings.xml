@@ -488,4 +488,54 @@
     <string name="minimize">最小化</string>
     <string name="app_list_permission_denied">无法读取已安装的应用。\n这通常是由于系统限制了应用的读取权限（例如某些中国厂商系统）。\n请在系统设置中授予权限。</string>
     <string name="open_app_settings">打开系统设置</string>
+
+    <!-- XHTTP & VLESS Encryption -->
+    <string name="xhttp_host">XHTTP 主机 (Host)</string>
+    <string name="xhttp_path">XHTTP 路径 (Path)</string>
+    <string name="xhttp_mode">XHTTP 模式 (Mode)</string>
+    <string name="xhttp_extra">XHTTP 附加参数 (Extra JSON)</string>
+    <string name="vless_encryption">VLESS 加密 (Encryption)</string>
+
+    <!-- Mieru v3 -->
+    <string name="mieru_port_range">端口范围（如 2000-2020）</string>
+    <string name="mieru_multiplexing">多路复用等级</string>
+    <string name="mieru_handshake_mode">握手模式</string>
+
+    <!-- 分流预设与内置规则集 -->
+    <string name="route_mode">默认分流模式</string>
+    <string name="route_mode_bypass_cn">绕过中国大陆（白名单模式）</string>
+    <string name="route_mode_blacklist">黑名单模式（仅代理 GFW/海外/AI）</string>
+    <string name="route_mode_global">全局代理（仅绕过局域网）</string>
+    <string name="route_presets">一键分流预设</string>
+    <string name="route_presets_applied">已应用预设：%s</string>
+    <string name="route_add_builtin_ruleset">添加内置规则集</string>
+    <string name="route_update_all_assets">一键更新全部规则集</string>
+    <string name="route_assets_updating">正在更新规则集…</string>
+    <string name="route_assets_update_done">更新完成：更新 %1$d 项，最新 %2$d 项，失败 %3$d 项</string>
+    <string name="rule_asset_auto_update">自动更新规则集</string>
+    <string name="rule_asset_auto_update_sum">后台定时自动更新内置规则集与 GeoIP/GeoSite 数据库</string>
+    <string name="rule_asset_auto_update_delay">规则集自动更新间隔</string>
+    <string name="rule_asset_delay_12h">每 12 小时</string>
+    <string name="rule_asset_delay_24h">每 24 小时</string>
+    <string name="rule_asset_delay_3d">每 3 天</string>
+    <string name="rule_asset_delay_7d">每 7 天</string>
+
+    <string name="ruleset_ads">广告拦截（anti-AD / blackmatrix7）</string>
+    <string name="ruleset_private">私有网络/局域网域名</string>
+    <string name="ruleset_privateip">私有网络/局域网 IP</string>
+    <string name="ruleset_ai">AI 服务（OpenAI / Claude / Gemini）</string>
+    <string name="ruleset_telegramip">Telegram IP</string>
+    <string name="ruleset_gfw">GFW 黑名单代理域名</string>
+    <string name="ruleset_proxy">海外常用代理域名（blackmatrix7）</string>
+    <string name="ruleset_youtube">YouTube 流媒体</string>
+    <string name="ruleset_netflix">Netflix 流媒体</string>
+    <string name="ruleset_disney">Disney+ 流媒体</string>
+    <string name="ruleset_tiktok">TikTok</string>
+    <string name="ruleset_media">国际流媒体合集</string>
+    <string name="ruleset_apple_cn">Apple 中国直连</string>
+    <string name="ruleset_microsoft_cn">Microsoft 中国直连</string>
+    <string name="ruleset_google_cn">Google 中国直连</string>
+    <string name="ruleset_games_cn">国内游戏直连</string>
+    <string name="ruleset_cn">中国大陆域名</string>
+    <string name="ruleset_cnip">中国大陆 IP</string>
 </resources>

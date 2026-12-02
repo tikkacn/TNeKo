@@ -185,55 +185,183 @@ object ProfileManager {
         var rules = SagerDatabase.rulesDao.allRules()
         if (rules.isEmpty() && !DataStore.rulesFirstCreate) {
             DataStore.rulesFirstCreate = true
-            createRule(
+            applyRoutePreset(DataStore.routeMode, notify = false)
+            rules = SagerDatabase.rulesDao.allRules()
+        }
+        return rules
+    }
+
+    suspend fun applyRoutePreset(mode: Int, notify: Boolean = true) {
+        DataStore.routeMode = mode
+        DataStore.rulesFirstCreate = true
+        SagerDatabase.rulesDao.reset()
+
+        val presets = when (mode) {
+            io.nekohasekai.sagernet.RouteMode.BLACKLIST -> listOf(
                 RuleEntity(
                     name = app.getString(R.string.route_opt_block_quic),
                     port = "443",
                     network = "udp",
-                    outbound = -2
-                )
-            )
-            createRule(
+                    outbound = -2,
+                    enabled = false,
+                ),
                 RuleEntity(
-                    name = app.getString(R.string.route_opt_block_ads),
-                    domains = "geosite:category-ads-all",
-                    outbound = -2
-                )
+                    name = app.getString(R.string.ruleset_ads),
+                    domains = "ruleset:ads",
+                    outbound = -2,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_private),
+                    domains = "ruleset:private",
+                    ip = "ruleset:privateip",
+                    outbound = -1,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_ai),
+                    domains = "ruleset:ai",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_telegramip),
+                    ip = "ruleset:telegramip",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_gfw),
+                    domains = "ruleset:gfw",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_proxy),
+                    domains = "ruleset:proxy",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_media),
+                    domains = "ruleset:media",
+                    outbound = 0,
+                    enabled = true,
+                ),
             )
-            val fuckedCountry = mutableListOf("cn:中国")
-            if (Locale.getDefault().country != Locale.CHINA.country) {
-                // 非中文用户
-                fuckedCountry += "ir:Iran"
-                fuckedCountry += "ru:Russia"
-            }
-            for (c in fuckedCountry) {
-                val country = c.substringBefore(":")
-                val displayCountry = c.substringAfter(":")
-                //
-                if (country == "cn") createRule(
-                    RuleEntity(
-                        name = app.getString(R.string.route_play_store, displayCountry),
-                        domains = "googleapis.cn",
-                    ), false
-                )
-                createRule(
-                    RuleEntity(
-                        name = app.getString(R.string.route_bypass_domain, displayCountry),
-                        domains = "geosite:$country",
-                        outbound = -1
-                    ), false
-                )
-                createRule(
-                    RuleEntity(
-                        name = app.getString(R.string.route_bypass_ip, displayCountry),
-                        ip = "geoip:$country",
-                        outbound = -1
-                    ), false
-                )
-            }
-            rules = SagerDatabase.rulesDao.allRules()
+
+            io.nekohasekai.sagernet.RouteMode.GLOBAL -> listOf(
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_ads),
+                    domains = "ruleset:ads",
+                    outbound = -2,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_private),
+                    domains = "ruleset:private",
+                    ip = "ruleset:privateip",
+                    outbound = -1,
+                    enabled = true,
+                ),
+            )
+
+            else -> listOf(
+                RuleEntity(
+                    name = app.getString(R.string.route_opt_block_quic),
+                    port = "443",
+                    network = "udp",
+                    outbound = -2,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_ads),
+                    domains = "ruleset:ads",
+                    outbound = -2,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_private),
+                    domains = "ruleset:private",
+                    ip = "ruleset:privateip",
+                    outbound = -1,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_ai),
+                    domains = "ruleset:ai",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_telegramip),
+                    ip = "ruleset:telegramip",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_gfw),
+                    domains = "ruleset:gfw\nruleset:proxy",
+                    outbound = 0,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_youtube),
+                    domains = "ruleset:youtube",
+                    outbound = 0,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_netflix),
+                    domains = "ruleset:netflix",
+                    outbound = 0,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_disney),
+                    domains = "ruleset:disney",
+                    outbound = 0,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_tiktok),
+                    domains = "ruleset:tiktok",
+                    outbound = 0,
+                    enabled = false,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_apple_cn),
+                    domains = "ruleset:apple-cn\nruleset:microsoft-cn\nruleset:google-cn",
+                    outbound = -1,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_games_cn),
+                    domains = "ruleset:games-cn",
+                    outbound = -1,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_cn),
+                    domains = "ruleset:cn",
+                    outbound = -1,
+                    enabled = true,
+                ),
+                RuleEntity(
+                    name = app.getString(R.string.ruleset_cnip),
+                    ip = "ruleset:cnip",
+                    outbound = -1,
+                    enabled = true,
+                ),
+            )
         }
-        return rules
+
+        presets.forEach { rule ->
+            createRule(rule, post = false)
+        }
+        if (notify) {
+            ruleIterator { onCleared() }
+        }
     }
 
 }

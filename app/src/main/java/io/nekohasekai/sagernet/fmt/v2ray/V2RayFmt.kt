@@ -152,8 +152,9 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
         path = url.pathSegments.joinToString("/")
     }
 
-    type = url.queryParameter("type") ?: "tcp"
+    type = (url.queryParameter("type") ?: "tcp").lowercase()
     if (type == "h2" || url.queryParameter("headerType") == "http") type = "http"
+    if (type == "splithttp") type = "xhttp"
 
     security = url.queryParameter("security")
     if (security.isNullOrBlank()) {
@@ -227,12 +228,35 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
                 path = it
             }
         }
+
+        "xhttp" -> {
+            url.queryParameter("host")?.let {
+                host = it
+            }
+            url.queryParameter("path")?.let {
+                path = it
+            }
+            url.queryParameter("mode")?.let {
+                if (it.isNotBlank()) xhttpMode = it
+            }
+            url.queryParameter("extra")?.let {
+                if (it.isNotBlank()) xhttpExtra = it
+            }
+        }
     }
 
-    // maybe from matsuri vmess exoprt
-    if (this is VMessBean && !isVLESS) {
-        url.queryParameter("encryption")?.let {
-            encryption = it
+    // maybe from matsuri vmess exoprt or VLESS encryption
+    if (this is VMessBean) {
+        if (!isVLESS) {
+            url.queryParameter("encryption")?.let {
+                encryption = it
+            }
+        } else {
+            url.queryParameter("encryption")?.let {
+                if (it.isNotBlank() && it != "none" && it != "auto") {
+                    vlessEncryption = it
+                }
+            }
         }
     }
 
@@ -244,7 +268,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
     }
 
     url.queryParameter("flow")?.let {
-        if (isVLESS) {
+        if (isVLESS && type != "xhttp") {
             encryption = it.removeSuffix("-udp443")
         }
     }
@@ -442,8 +466,11 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
         .addQueryParameter("type", type)
 
     if (isVLESS) {
-        builder.addQueryParameter("encryption", "none")
-        if (encryption != "auto") builder.addQueryParameter("flow", encryption)
+        val vlessEnc = vlessEncryption?.trim().orEmpty()
+        builder.addQueryParameter("encryption", if (vlessEnc.isNotBlank()) vlessEnc else "none")
+        if (type != "xhttp" && encryption.isNotBlank() && encryption != "auto") {
+            builder.addQueryParameter("flow", encryption)
+        }
     }
 
     when (type) {
@@ -471,6 +498,21 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
         "grpc" -> {
             if (path.isNotBlank()) {
                 builder.setQueryParameter("serviceName", path)
+            }
+        }
+
+        "xhttp" -> {
+            if (host.isNotBlank()) {
+                builder.addQueryParameter("host", host)
+            }
+            if (path.isNotBlank()) {
+                builder.addQueryParameter("path", path)
+            }
+            if (!xhttpMode.isNullOrBlank() && xhttpMode != "auto") {
+                builder.addQueryParameter("mode", xhttpMode)
+            }
+            if (!xhttpExtra.isNullOrBlank()) {
+                builder.addQueryParameter("extra", xhttpExtra)
             }
         }
     }

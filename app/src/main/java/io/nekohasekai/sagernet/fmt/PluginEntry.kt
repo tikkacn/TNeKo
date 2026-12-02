@@ -29,6 +29,11 @@ enum class PluginEntry(
         SagerNet.application.getString(R.string.action_hysteria),
         "moe.matsuri.exe.hysteria"
     ),
+    Xray(
+        "xray-plugin",
+        "Xray-core",
+        "net.uutec.tneko.plugin.xray"
+    ),
     ;
 
     data class DownloadSource(

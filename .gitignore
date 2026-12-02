@@ -9,7 +9,10 @@ build/
 .cxx
 local.properties
 /app/libs/
+/app/executableSo/
+/.plugin_build/
 /app/src/main/assets/sing-box
+/app/src/main/assets/ruleset
 /service_account_credentials.json
 jniLibs/
 /library/libcore_build/

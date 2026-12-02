@@ -18,6 +18,11 @@
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_directions_boat"
+            app:key="serverMieruPortRange"
+            app:title="@string/mieru_port_range"
+            app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="TCP"
             app:entries="@array/mieru_protocol"
@@ -36,6 +41,22 @@
             app:icon="@drawable/ic_settings_password"
             app:key="serverPassword"
             app:title="@string/password" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="MULTIPLEXING_LOW"
+            app:entries="@array/mieru_multiplexing_value"
+            app:entryValues="@array/mieru_multiplexing_value"
+            app:icon="@drawable/ic_baseline_stream_24"
+            app:key="serverMieruMultiplexing"
+            app:title="@string/mieru_multiplexing"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:defaultValue="HANDSHAKE_STANDARD"
+            app:entries="@array/mieru_handshake_mode_value"
+            app:entryValues="@array/mieru_handshake_mode_value"
+            app:icon="@drawable/ic_baseline_layers_24"
+            app:key="serverMieruHandshakeMode"
+            app:title="@string/mieru_handshake_mode"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/baseline_public_24"
             app:key="serverMTU"

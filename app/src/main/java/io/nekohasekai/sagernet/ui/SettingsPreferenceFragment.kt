@@ -164,6 +164,25 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         ipv6Mode.onPreferenceChangeListener = reloadListener
         allowAccess.onPreferenceChangeListener = reloadListener
 
+        val routeMode = findPreference<SimpleMenuPreference>(Key.ROUTE_MODE)!!
+        val ruleAssetAutoUpdate = findPreference<SwitchPreference>(Key.RULE_ASSET_AUTO_UPDATE)!!
+        val ruleAssetAutoUpdateDelay =
+            findPreference<SimpleMenuPreference>(Key.RULE_ASSET_AUTO_UPDATE_DELAY)!!
+        ruleAssetAutoUpdateDelay.isEnabled = DataStore.ruleAssetAutoUpdate
+        ruleAssetAutoUpdate.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as Boolean
+            ruleAssetAutoUpdateDelay.isEnabled = enabled
+            DataStore.ruleAssetAutoUpdate = enabled
+            io.nekohasekai.sagernet.bg.RuleAssetUpdater.reconfigureUpdater()
+            true
+        }
+        ruleAssetAutoUpdateDelay.setOnPreferenceChangeListener { _, newValue ->
+            DataStore.ruleAssetAutoUpdateDelay = newValue.toString().toIntOrNull() ?: 1440
+            io.nekohasekai.sagernet.bg.RuleAssetUpdater.reconfigureUpdater()
+            true
+        }
+
+        routeMode.onPreferenceChangeListener = reloadListener
         resolveDestination.onPreferenceChangeListener = reloadListener
         tunImplementation.onPreferenceChangeListener = reloadListener
         acquireWakeLock.onPreferenceChangeListener = reloadListener

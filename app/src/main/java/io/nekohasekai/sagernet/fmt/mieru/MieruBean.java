@@ -35,18 +35,35 @@ public class MieruBean extends AbstractBean {
     public String password;
     public Integer mtu;
 
+    // Mieru v3 fields
+    public String portRange;
+    public String multiplexing;
+    public String handshakeMode;
+
     @Override
     public void initializeDefaultValues() {
         super.initializeDefaultValues();
-        if (protocol == null) protocol = "TCP";
+        if (protocol == null || protocol.isEmpty()) protocol = "TCP";
+        protocol = protocol.toUpperCase();
         if (username == null) username = "";
         if (password == null) password = "";
-        if (mtu == null) mtu = 1400;
+        if (mtu == null || mtu < 1280 || mtu > 1400) mtu = 1400;
+        if (portRange == null) portRange = "";
+        if (multiplexing == null || multiplexing.isEmpty()) multiplexing = "MULTIPLEXING_LOW";
+        if (handshakeMode == null || handshakeMode.isEmpty()) handshakeMode = "HANDSHAKE_STANDARD";
+    }
+
+    @Override
+    public String displayAddress() {
+        if (portRange != null && !portRange.trim().isEmpty()) {
+            return serverAddress + ":" + portRange.trim();
+        }
+        return super.displayAddress();
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(0);
+        output.writeInt(1);
         super.serialize(output);
         output.writeString(protocol);
         output.writeString(username);
@@ -54,6 +71,9 @@ public class MieruBean extends AbstractBean {
         if (protocol.equals("UDP")) {
             output.writeInt(mtu);
         }
+        output.writeString(portRange);
+        output.writeString(multiplexing);
+        output.writeString(handshakeMode);
     }
 
     @Override
@@ -65,6 +85,11 @@ public class MieruBean extends AbstractBean {
         password = input.readString();
         if (protocol.equals("UDP")) {
             mtu = input.readInt();
+        }
+        if (version >= 1) {
+            portRange = input.readString();
+            multiplexing = input.readString();
+            handshakeMode = input.readString();
         }
     }
 

@@ -38,9 +38,12 @@ class MieruSettingsActivity : ProfileSettingsActivity<MieruBean>() {
         DataStore.profileName = name
         DataStore.serverAddress = serverAddress
         DataStore.serverPort = serverPort
+        DataStore.serverMieruPortRange = portRange ?: ""
         DataStore.serverProtocol = protocol
         DataStore.serverUsername = username
         DataStore.serverPassword = password
+        DataStore.serverMieruMultiplexing = multiplexing ?: "MULTIPLEXING_LOW"
+        DataStore.serverMieruHandshakeMode = handshakeMode ?: "HANDSHAKE_STANDARD"
         DataStore.serverMTU = mtu
     }
 
@@ -48,9 +51,12 @@ class MieruSettingsActivity : ProfileSettingsActivity<MieruBean>() {
         name = DataStore.profileName
         serverAddress = DataStore.serverAddress
         serverPort = DataStore.serverPort
+        portRange = DataStore.serverMieruPortRange.trim()
         protocol = DataStore.serverProtocol
         username = DataStore.serverUsername
         password = DataStore.serverPassword
+        multiplexing = DataStore.serverMieruMultiplexing
+        handshakeMode = DataStore.serverMieruHandshakeMode
         mtu = DataStore.serverMTU
     }
 
