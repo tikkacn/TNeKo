@@ -618,4 +618,10 @@
     <string name="ruleset_games_cn">China Games Direct</string>
     <string name="ruleset_cn">Mainland China Domains</string>
     <string name="ruleset_cnip">Mainland China IP</string>
+
+    <string name="connection_test_url_presets">Quick Presets</string>
+    <string name="connection_test_preset_gstatic_https">Google 204 (HTTPS)</string>
+    <string name="connection_test_preset_cf_https">Cloudflare 204 (HTTPS)</string>
+    <string name="connection_test_preset_gstatic_http">Google 204 (HTTP)</string>
+    <string name="connection_test_preset_apple">Apple Captive</string>
 </resources>

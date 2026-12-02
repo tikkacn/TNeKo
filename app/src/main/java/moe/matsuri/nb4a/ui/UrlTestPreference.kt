@@ -2,6 +2,7 @@ package moe.matsuri.nb4a.ui
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.core.content.res.TypedArrayUtils
@@ -27,12 +28,26 @@ constructor(
     init {
         dialogLayoutResource = R.layout.layout_urltest_preference_dialog
 
-        setOnBindEditTextListener {
-            concurrent = it.rootView.findViewById(R.id.edit_concurrent)
+        setOnBindEditTextListener { editText ->
+            val root = editText.rootView
+            concurrent = root.findViewById(R.id.edit_concurrent)
             concurrent?.apply {
                 setText(DataStore.connectionTestConcurrent.toString())
             }
-            it.rootView.findViewById<LinearLayout>(R.id.concurrent_layout)?.isVisible = true
+            root.findViewById<LinearLayout>(R.id.concurrent_layout)?.isVisible = true
+
+            val presets = mapOf(
+                R.id.preset_gstatic_https to "https://www.gstatic.com/generate_204",
+                R.id.preset_cf_https to "https://cp.cloudflare.com/generate_204",
+                R.id.preset_gstatic_http to "http://www.gstatic.com/generate_204",
+                R.id.preset_apple to "http://captive.apple.com/hotspot-detect.html",
+            )
+            presets.forEach { (viewId, url) ->
+                root.findViewById<View>(viewId)?.setOnClickListener {
+                    editText.setText(url)
+                    editText.setSelection(url.length)
+                }
+            }
         }
 
         setOnPreferenceChangeListener { _, _ ->

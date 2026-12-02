@@ -55,5 +55,50 @@
             </LinearLayout>
 
         </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            style="?android:attr/textAppearanceSmall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="20dp"
+            android:text="@string/connection_test_url_presets"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/url_presets_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="8dp">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/preset_gstatic_https"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/connection_test_preset_gstatic_https" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/preset_cf_https"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/connection_test_preset_cf_https" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/preset_gstatic_http"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/connection_test_preset_gstatic_http" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/preset_apple"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/connection_test_preset_apple" />
+
+        </com.google.android.material.chip.ChipGroup>
     </LinearLayout>
 </ScrollView>

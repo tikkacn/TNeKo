@@ -87,6 +87,7 @@ class SagerNet : Application(),
                 }
 
                 updateNotificationChannels()
+                DataStore.initGlobal()
                 moe.matsuri.nb4a.RuleSetManager.ensureExtracted()
                 io.nekohasekai.sagernet.bg.RuleAssetUpdater.reconfigureUpdater()
             }

@@ -138,6 +138,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         if (configurationStore.getString(Key.MIXED_PORT) == null) {
             mixedPort = mixedPort
         }
+        if (configurationStore.getBoolean("migratedTestUrlV1") != true) {
+            val existing = configurationStore.getString(Key.CONNECTION_TEST_URL)?.trim()
+            if (existing.isNullOrEmpty() || existing == "http://cp.cloudflare.com/" || existing == "http://cp.cloudflare.com") {
+                connectionTestURL = CONNECTION_TEST_URL
+            }
+            configurationStore.putBoolean("migratedTestUrlV1", true)
+        }
     }
 
 

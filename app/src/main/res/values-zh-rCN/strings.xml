@@ -538,4 +538,10 @@
     <string name="ruleset_games_cn">国内游戏直连</string>
     <string name="ruleset_cn">中国大陆域名</string>
     <string name="ruleset_cnip">中国大陆 IP</string>
+
+    <string name="connection_test_url_presets">快捷测速接口</string>
+    <string name="connection_test_preset_gstatic_https">Google 204（HTTPS 推荐）</string>
+    <string name="connection_test_preset_cf_https">Cloudflare 204（HTTPS）</string>
+    <string name="connection_test_preset_gstatic_http">Google 204（HTTP）</string>
+    <string name="connection_test_preset_apple">Apple Captive</string>
 </resources>

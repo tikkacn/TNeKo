@@ -2,19 +2,22 @@ package libcore
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"libcore/device"
 	"log"
+	"net"
+	"net/http"
+	"net/http/httptrace"
 	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/matsuridayo/libneko/protect_server"
-	"github.com/matsuridayo/libneko/speedtest"
-	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/boxapi"
 	"github.com/sagernet/sing-box/experimental/libbox/platform"
 	"github.com/sagernet/sing-box/protocol/group"
@@ -24,6 +27,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/metadata"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
 )
@@ -215,23 +219,219 @@ func (b *BoxInstance) SelectOutbound(tag string) bool {
 
 func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {
 	defer device.DeferPanicToError("box.UrlTest", func(err_ error) { err = err_ })
-	var connectionTracker adapter.ConnectionTracker
-	// test i
-	if i != nil {
-		if i.v2api != nil {
-			connectionTracker = i.v2api.StatsService()
+
+	link = strings.TrimSpace(link)
+	if link == "" {
+		link = "https://www.gstatic.com/generate_204"
+	}
+	if timeout <= 0 {
+		timeout = 5000
+	}
+
+	target := i
+	if target == nil {
+		target = mainInstance
+	}
+
+	var rawBox *box.Box
+	if target != nil {
+		rawBox = target.Box
+	}
+
+	return doBoxUrlTest(rawBox, link, time.Duration(timeout)*time.Millisecond)
+}
+
+func doBoxUrlTest(rawBox *box.Box, link string, budget time.Duration) (int32, error) {
+	rtt, dialOK, err := probeUrlWithWarmRtt(rawBox, link, budget)
+	if err == nil {
+		return clampLatencyMs(rtt), nil
+	}
+
+	// Only try a fallback 204 endpoint when the proxy dial itself succeeded
+	// (e.g., target endpoint blocked/rate-limited/HTTP 403/5xx/EOF), so dead nodes fail fast.
+	if dialOK {
+		fallback := fallbackTestUrl(link)
+		if fallback != "" && !strings.EqualFold(fallback, link) {
+			fbBudget := budget
+			if fbBudget > 4*time.Second {
+				fbBudget = 4 * time.Second
+			}
+			if fbRtt, _, fbErr := probeUrlWithWarmRtt(rawBox, fallback, fbBudget); fbErr == nil {
+				return clampLatencyMs(fbRtt), nil
+			}
 		}
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(i.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
 	}
-	// test direct
-	if mainInstance == nil {
-		return speedtest.UrlTest(boxapi.CreateProxyHttpClient(nil, nil), link, timeout, speedtest.UrlTestStandard_RTT)
+
+	return 0, err
+}
+
+func fallbackTestUrl(primary string) string {
+	lower := strings.ToLower(primary)
+	if strings.Contains(lower, "gstatic.com") {
+		return "https://cp.cloudflare.com/generate_204"
 	}
-	// test mainInstance
-	if mainInstance.v2api != nil {
-		connectionTracker = mainInstance.v2api.StatsService()
+	return "https://www.gstatic.com/generate_204"
+}
+
+func clampLatencyMs(d time.Duration) int32 {
+	ms := d.Milliseconds()
+	if ms < 1 {
+		return 1
 	}
-	return speedtest.UrlTest(boxapi.CreateProxyHttpClient(mainInstance.Box, connectionTracker), link, timeout, speedtest.UrlTestStandard_RTT)
+	return int32(ms)
+}
+
+func probeUrlWithWarmRtt(rawBox *box.Box, link string, budget time.Duration) (time.Duration, bool, error) {
+	var dialMu sync.Mutex
+	dialSucceeded := false
+
+	transport := &http.Transport{
+		TLSHandshakeTimeout:   budget,
+		ResponseHeaderTimeout: budget,
+		ExpectContinueTimeout: time.Second,
+		DisableCompression:    true,
+		MaxIdleConns:          2,
+		MaxIdleConnsPerHost:   2,
+		IdleConnTimeout:       10 * time.Second,
+	}
+
+	if rawBox != nil {
+		outTag := ""
+		if _, ok := rawBox.Outbound().Outbound("proxy"); ok {
+			outTag = "proxy"
+		} else if def := rawBox.Outbound().Default(); def != nil {
+			outTag = def.Tag()
+		}
+		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := dialer.NewDetour(rawBox.Outbound(), outTag, true).DialContext(ctx, network, metadata.ParseSocksaddr(addr))
+			if err == nil {
+				dialMu.Lock()
+				dialSucceeded = true
+				dialMu.Unlock()
+			}
+			return conn, err
+		}
+	} else {
+		baseDialer := &net.Dialer{Timeout: budget}
+		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := baseDialer.DialContext(ctx, network, addr)
+			if err == nil {
+				dialMu.Lock()
+				dialSucceeded = true
+				dialMu.Unlock()
+			}
+			return conn, err
+		}
+	}
+	defer transport.CloseIdleConnections()
+
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	deadline := time.Now().Add(budget)
+	ctx1, cancel1 := context.WithDeadline(context.Background(), deadline)
+	defer cancel1()
+
+	rtt1, err := singleHttpProbe(ctx1, client, link)
+	dialMu.Lock()
+	okDial := dialSucceeded
+	dialMu.Unlock()
+	if err != nil {
+		return 0, okDial, err
+	}
+
+	// Opportunistic warm keep-alive 2nd probe for pure 1-RTT latency;
+	// never fail the overall test if the 2nd probe hits EOF or budget expiry.
+	remaining := time.Until(deadline)
+	if remaining >= 800*time.Millisecond {
+		warmBudget := remaining
+		if warmBudget > 2500*time.Millisecond {
+			warmBudget = 2500 * time.Millisecond
+		}
+		ctx2, cancel2 := context.WithTimeout(context.Background(), warmBudget)
+		defer cancel2()
+		if rtt2, err2 := singleHttpProbe(ctx2, client, link); err2 == nil && rtt2 > 0 {
+			return rtt2, true, nil
+		}
+	}
+
+	return rtt1, true, nil
+}
+
+func singleHttpProbe(ctx context.Context, client *http.Client, link string) (time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", "TNeKo/Android")
+	req.Header.Set("Cache-Control", "no-cache")
+
+	var (
+		mu          sync.Mutex
+		wroteAt     time.Time
+		firstByteAt time.Time
+		tlsDoneAt   time.Time
+	)
+
+	trace := &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			if err == nil {
+				mu.Lock()
+				tlsDoneAt = time.Now()
+				mu.Unlock()
+			}
+		},
+		WroteHeaders: func() {
+			mu.Lock()
+			wroteAt = time.Now()
+			mu.Unlock()
+		},
+		GotFirstResponseByte: func() {
+			mu.Lock()
+			if firstByteAt.IsZero() {
+				firstByteAt = time.Now()
+			}
+			mu.Unlock()
+		},
+	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+
+	reqStart := time.Now()
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	// Drain small response bodies so HTTP/1.1 keep-alive connections can be reused cleanly
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+
+	endAt := time.Now()
+	mu.Lock()
+	defer mu.Unlock()
+
+	if !firstByteAt.IsZero() {
+		endAt = firstByteAt
+	}
+	startAt := reqStart
+	if !wroteAt.IsZero() && endAt.After(wroteAt) {
+		startAt = wroteAt
+	} else if !tlsDoneAt.IsZero() && endAt.After(tlsDoneAt) {
+		startAt = tlsDoneAt
+	}
+
+	elapsed := endAt.Sub(startAt)
+	if elapsed <= 0 {
+		elapsed = time.Since(reqStart)
+	}
+	return elapsed, nil
 }
 
 var protectCloser io.Closer

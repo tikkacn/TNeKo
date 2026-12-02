@@ -86,6 +86,17 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 }
 
 func sendFdToProtect(fd int, path string) error {
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		lastErr = sendFdToProtectOnce(fd, path)
+		if lastErr == nil {
+			return nil
+		}
+	}
+	return lastErr
+}
+
+func sendFdToProtectOnce(fd int, path string) error {
 	socketFd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM, 0)
 	if err != nil {
 		return fmt.Errorf("failed to create unix socket: %w", err)
@@ -93,7 +104,7 @@ func sendFdToProtect(fd int, path string) error {
 	defer unix.Close(socketFd)
 
 	var timeout unix.Timeval
-	timeout.Usec = 100 * 1000
+	timeout.Usec = 500 * 1000
 
 	_ = unix.SetsockoptTimeval(socketFd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout)
 	_ = unix.SetsockoptTimeval(socketFd, unix.SOL_SOCKET, unix.SO_SNDTIMEO, &timeout)
