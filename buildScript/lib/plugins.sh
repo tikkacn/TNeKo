@@ -58,7 +58,7 @@ build_all_abis() {
       CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
       go build -v -trimpath \
       ${extra_tags:+-tags "$extra_tags"} \
-      -ldflags="-s -w -buildid=" \
+      -ldflags="-checklinkname=0 -s -w -buildid=" \
       -o "$dst" \
       "$pkg"
     popd >/dev/null
