@@ -115,15 +115,28 @@ fun Project.setupAppCommon() {
     setupCommon()
 
     val lp = requireLocalProperties()
-    val keystorePwd = lp.getProperty("KEYSTORE_PASS") ?: System.getenv("KEYSTORE_PASS")
-    val alias = lp.getProperty("ALIAS_NAME") ?: System.getenv("ALIAS_NAME")
-    val pwd = lp.getProperty("ALIAS_PASS") ?: System.getenv("ALIAS_PASS")
+    val keystorePath = lp.getProperty("SIGNING_KEYSTORE_PATH")
+        ?: System.getenv("SIGNING_KEYSTORE_PATH")
+        ?: "release.keystore"
+    val keystoreFile = rootProject.file(keystorePath)
+    val keystorePwd = lp.getProperty("SIGNING_KEYSTORE_PASSWORD")
+        ?: System.getenv("SIGNING_KEYSTORE_PASSWORD")
+        ?: lp.getProperty("KEYSTORE_PASS")
+        ?: System.getenv("KEYSTORE_PASS")
+    val alias = lp.getProperty("SIGNING_KEY_ALIAS")
+        ?: System.getenv("SIGNING_KEY_ALIAS")
+        ?: lp.getProperty("ALIAS_NAME")
+        ?: System.getenv("ALIAS_NAME")
+    val pwd = lp.getProperty("SIGNING_KEY_PASSWORD")
+        ?: System.getenv("SIGNING_KEY_PASSWORD")
+        ?: lp.getProperty("ALIAS_PASS")
+        ?: System.getenv("ALIAS_PASS")
 
     android.apply {
-        if (keystorePwd != null) {
+        if (keystoreFile.exists() && !keystorePwd.isNullOrBlank() && !alias.isNullOrBlank() && !pwd.isNullOrBlank()) {
             signingConfigs {
                 create("release") {
-                    storeFile = rootProject.file("release.keystore")
+                    storeFile = keystoreFile
                     storePassword = keystorePwd
                     keyAlias = alias
                     keyPassword = pwd
@@ -197,10 +210,10 @@ fun Project.setupApp() {
                 outputFileName = if (isPreview) {
                     outputFileName.replace(
                         project.name,
-                        "NekoBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")
-                    ).replace("-preview", "")
+                        "TNeKo-" + requireMetadata().getProperty("PRE_VERSION_NAME")
+                    ).replace("-release", "").replace("-preview", "")
                 } else {
-                    outputFileName.replace(project.name, "NekoBox-$versionName")
+                    outputFileName.replace(project.name, "TNeKo-$versionName")
                         .replace("-release", "")
                         .replace("-oss", "")
                 }

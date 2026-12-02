@@ -178,10 +178,10 @@ object GroupOrder {
 }
 
 object Action {
-    const val SERVICE = "io.nekohasekai.sagernet.SERVICE"
-    const val CLOSE = "io.nekohasekai.sagernet.CLOSE"
-    const val RELOAD = "io.nekohasekai.sagernet.RELOAD"
+    const val SERVICE = "net.uutec.tneko.SERVICE"
+    const val CLOSE = "net.uutec.tneko.CLOSE"
+    const val RELOAD = "net.uutec.tneko.RELOAD"
 
-    // const val SWITCH_WAKE_LOCK = "io.nekohasekai.sagernet.SWITCH_WAKELOCK"
-    const val RESET_UPSTREAM_CONNECTIONS = "moe.nb4a.RESET_UPSTREAM_CONNECTIONS"
+    // const val SWITCH_WAKE_LOCK = "net.uutec.tneko.SWITCH_WAKELOCK"
+    const val RESET_UPSTREAM_CONNECTIONS = "net.uutec.tneko.RESET_UPSTREAM_CONNECTIONS"
 }

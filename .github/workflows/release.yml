@@ -1,137 +1,211 @@
-name: Release Build
+name: TNeKo Release
+
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release Tag"
-        required: true
+        description: "Release tag (defaults to v<VERSION_NAME> when publishing)"
+        required: false
+        type: string
       publish:
-        description: "Publish: If want ignore"
+        description: "Publish GitHub Release"
         required: false
-      play:
-        description: "Play: If want ignore"
+        default: false
+        type: boolean
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
         required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
 jobs:
   libcore:
-    name: Native Build (LibCore)
+    name: Build LibCore
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compute LibCore Cache Key
+        run: |
+          find buildScript libcore/*.sh -type f | sort | xargs cat | sha1sum > golang_status
+          git ls-files libcore | sort | xargs cat | sha1sum > libcore_status
+
+      - name: Restore LibCore Cache
         id: cache
         uses: actions/cache@v4
         with:
-          path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Install Golang
+          path: app/libs/libcore.aar
+          key: tneko-libcore-${{ hashFiles('.github/workflows/release.yml', 'golang_status', 'libcore_status') }}
+
+      - name: Setup Go
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-go@v5
         with:
-          go-version: ^1.25
-      - name: Native Build
+          go-version: '^1.25'
+
+      - name: Build LibCore
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./run lib core
+
+      - name: Upload LibCore Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libcore-aar
+          path: app/libs/libcore.aar
+          retention-days: 1
+
   build:
-    name: Build OSS APK
+    name: Build TNeKo APKs
     runs-on: ubuntu-latest
-    needs:
-      - libcore
+    needs: libcore
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
-        uses: actions/cache@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
-          path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
-      - name: Gradle Build
-        env:
-          BUILD_PLUGIN: none
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
-          ./gradlew app:assembleOssRelease
-          APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
-          APK=$(dirname $APK)
-          echo "APK=$APK" >> $GITHUB_ENV
-      - uses: actions/upload-artifact@v4
-        with:
-          name: APKs
-          path: ${{ env.APK }}
-  publish:
-    name: Publish Release
-    if: github.event.inputs.publish != 'y'
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Donwload Artifacts
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download LibCore Artifact
         uses: actions/download-artifact@v4
         with:
-          name: APKs
-          path: artifacts
-      - name: Release
-        run: |
-          wget -O ghr.tar.gz https://github.com/tcnksm/ghr/releases/download/v0.13.0/ghr_v0.13.0_linux_amd64.tar.gz
-          tar -xvf ghr.tar.gz
-          mv ghr*linux_amd64/ghr .
-          mkdir apks
-          find artifacts -name "*.apk" -exec cp {} apks \;
-          ./ghr -delete -t "${{ github.token }}" -n "${{ github.event.inputs.tag }}" "${{ github.event.inputs.tag }}" apks
-  play:
-    name: Build Play Bundle
-    if: github.event.inputs.play != 'y'
-    runs-on: ubuntu-latest
-    needs:
-      - libcore
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
+          name: libcore-aar
+          path: app/libs
+
+      - name: Cache Gradle
         uses: actions/cache@v4
         with:
           path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: gradle-play-${{ hashFiles('**/*.gradle.kts') }}
-      - name: Checkout Library
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: tneko-gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            tneko-gradle-
+
+      - name: Prepare Signing Keystore
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SHOULD_PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
         run: |
-          git submodule update --init 'app/*'
-      - name: Gradle Build
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            if [ -z "$SIGNING_KEYSTORE_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
+              echo "::error::SIGNING_KEYSTORE_B64 is set, but one or more of SIGNING_KEYSTORE_PASSWORD / SIGNING_KEY_ALIAS / SIGNING_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            printf '%s' "$SIGNING_KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > release.keystore
+            echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            if [ "$SHOULD_PUBLISH" = "true" ]; then
+              echo "::error::Release publishing requires SIGNING_KEYSTORE_B64, SIGNING_KEYSTORE_PASSWORD, SIGNING_KEY_ALIAS, and SIGNING_KEY_PASSWORD secrets."
+              exit 1
+            fi
+            echo "::warning::Signing secrets are not configured; building unsigned APKs for CI verification."
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download Assets & Build Release APKs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGNING_KEYSTORE_PATH: release.keystore
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          NDK_DIR="${ANDROID_HOME}/ndk/25.0.8775105"
+          if [ ! -f "${NDK_DIR}/source.properties" ]; then
+            NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME}}"
+          fi
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
+          echo "ndk.dir=${NDK_DIR}" >> local.properties
+
           ./run init action gradle
-          ./gradlew bundlePlayRelease
-      - uses: actions/upload-artifact@v3
+          ./gradlew app:assembleOssRelease
+
+          mkdir -p dist
+          find app/build/outputs/apk/oss/release -maxdepth 1 -type f -name 'TNeKo-*.apk' -exec cp {} dist/ \;
+          ls -lh dist/
+
+          if [ "${HAS_SIGNING}" = "true" ]; then
+            APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+            for apk in dist/TNeKo-*.apk; do
+              echo "Verifying signature: $apk"
+              "$APKSIGNER" verify --print-certs "$apk"
+            done
+          fi
+
+          (cd dist && sha256sum TNeKo-*.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Clean Up Keystore
+        if: always()
+        run: rm -f release.keystore
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: AAB
-          path: app/build/outputs/bundle/playRelease/app-play-release.aab
+          name: TNeKo-APKs
+          path: dist/
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'push' || inputs.publish == true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download APK Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: TNeKo-APKs
+          path: dist
+
+      - name: Create or Update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            RELEASE_TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            RELEASE_TAG="$INPUT_TAG"
+          else
+            VERSION_NAME="$(grep '^VERSION_NAME=' nb4a.properties | cut -d= -f2)"
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+
+          PRERELEASE_FLAG=""
+          if [ "$INPUT_PRERELEASE" = "true" ] || [[ "$RELEASE_TAG" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --title "TNeKo ${RELEASE_TAG}" \
+              --generate-notes \
+              $PRERELEASE_FLAG
+          fi

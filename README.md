@@ -1,31 +1,20 @@
-# NekoBox for Android
+# TNeKo for Android
 
 [![API](https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=21)
-[![Releases](https://img.shields.io/github/v/release/MatsuriDayo/NekoBoxForAndroid)](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)
+[![Releases](https://img.shields.io/github/v/release/tikkacn/TNeKo)](https://github.com/tikkacn/TNeKo/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-orange.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-sing-box / universal proxy toolchain for Android.
+sing-box / universal proxy client for Android (`net.uutec.tneko`).
 
-一款使用 sing-box 的 Android 通用代理软件.
+一款基于 sing-box 的 Android 通用代理客户端（包名：`net.uutec.tneko`）。
 
 ## 下载 / Downloads
 
-[![GitHub All Releases](https://img.shields.io/github/downloads/Matsuridayo/NekoBoxForAndroid/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+- [GitHub Releases](https://github.com/tikkacn/TNeKo/releases)
 
-[GitHub Releases 下载](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+## 文档与使用指南 / Documentation & Guide
 
-**Google Play 版本自 2024 年 5 月起已被第三方控制，为非开源版本，请不要下载。**
-
-**The Google Play version has been controlled by a third party since May 2024 and is a non-open
-source version. Please do not download it.**
-
-## 更新日志 & Telegram 发布频道 / Changelog & Telegram Channel
-
-https://t.me/Matsuridayo
-
-## 项目主页 & 文档 / Homepage & Documents
-
-https://matsuridayo.github.io
+- https://guide.uutec.net
 
 ## 支持的代理协议 / Supported Proxy Protocols
 
@@ -45,57 +34,53 @@ https://matsuridayo.github.io
 * NaïveProxy (naive-plugin)
 * Mieru (mieru-plugin)
 
-请到[这里](https://matsuridayo.github.io/nb4a-plugin/)下载插件以获得完整的代理支持.
+插件下载与使用说明请访问 [使用指南](https://guide.uutec.net)。
 
-Please visit [here](https://matsuridayo.github.io/nb4a-plugin/) to download plugins for full proxy
-supports.
+For plugin downloads and setup instructions, please visit [the guide](https://guide.uutec.net).
 
-## 支持的订阅格式 / Supported Subscription Format
+## 支持的订阅格式 / Supported Subscription Formats
 
-* 一些广泛使用的格式 (如 Shadowsocks, ClashMeta 和 v2rayN)
-* sing-box 出站
+* 常见订阅格式（Shadowsocks、ClashMeta、v2rayN 等）
+* sing-box 出站配置
+* 默认订阅 User-Agent：`TNeKo/Android/<version> (Prefer ClashMeta Format)`
 
-仅支持解析出站，即节点。分流规则等信息会被忽略。
+仅支持解析出站节点，分流规则等信息会被忽略。
 
-* Some widely used formats (like Shadowsocks, ClashMeta and v2rayN)
-* sing-box outbound
+* Widely used formats (Shadowsocks, ClashMeta, v2rayN, etc.)
+* sing-box outbound configuration
+* Default subscription User-Agent: `TNeKo/Android/<version> (Prefer ClashMeta Format)`
 
-Only resolving outbound, i.e. nodes, is supported. Information such as diversion rules are ignored.
+Only outbound nodes are parsed; routing rules and related fields are ignored.
 
-## 捐助 / Donate
+## 自动构建与签名发布 / CI & Signed Release
 
-<details>
+GitHub Actions 工作流（`.github/workflows/release.yml`）支持推送 `v*` 标签自动发布或手动触发，需在仓库 Secrets 中配置以下签名凭据：
 
-如果这个项目对您有帮助, 可以通过捐赠的方式帮助我们维持这个项目.
+- `SIGNING_KEYSTORE_B64`：Base64 编码的签名 Keystore 文件
+- `SIGNING_KEYSTORE_PASSWORD`：Keystore 密码
+- `SIGNING_KEY_ALIAS`：签名密钥别名
+- `SIGNING_KEY_PASSWORD`：签名密钥密码
 
-捐赠满等额 50 USD 可以在「[捐赠榜](https://mtrdnt.pages.dev/donation_list)」显示头像, 如果您未被添加到这里,
-欢迎联系我们补充.
+## 许可证 / License
 
-Donations of 50 USD or more can display your avatar on
-the [Donation List](https://mtrdnt.pages.dev/donation_list). If you are not added here, please
-contact us to add it.
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 开源发布。
 
-USDT TRC20
+This project is licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE).
 
-`TRhnA7SXE5Sap5gSG3ijxRmdYFiD4KRhPs`
+## 致谢 / Credits
 
-XMR
+Upstream & Android GUI:
 
-`49bwESYQjoRL3xmvTcjZKHEKaiGywjLYVQJMUv79bXonGiyDCs8AzE3KiGW2ytTybBCpWJUvov8SjZZEGg66a4e59GXa6k5`
-
-</details>
-
-## Credits
+- [MatsuriDayo/NekoBoxForAndroid](https://github.com/MatsuriDayo/NekoBoxForAndroid) (v1.4.2)
+- [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)
+- [shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)
 
 Core:
 
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-
-Android GUI:
-
-- [shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)
-- [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)
+- [MatsuriDayo/sing-box](https://github.com/MatsuriDayo/sing-box)
+- [MatsuriDayo/libneko](https://github.com/MatsuriDayo/libneko)
 
 Web Dashboard:
 
-- [Yacd-meta](https://github.com/MetaCubeX/Yacd-meta)
+- [MetaCubeX/Yacd-meta](https://github.com/MetaCubeX/Yacd-meta)

@@ -17,39 +17,24 @@ enum class PluginEntry(
     MieruProxy(
         "mieru-plugin",
         SagerNet.application.getString(R.string.action_mieru),
-        "moe.matsuri.exe.mieru",
-        DownloadSource(
-            playStore = false,
-            fdroid = false,
-            downloadLink = "https://github.com/MatsuriDayo/plugins/releases?q=mieru"
-        )
+        "moe.matsuri.exe.mieru"
     ),
     NaiveProxy(
         "naive-plugin",
         SagerNet.application.getString(R.string.action_naive),
-        "moe.matsuri.exe.naive",
-        DownloadSource(
-            playStore = false,
-            fdroid = false,
-            downloadLink = "https://github.com/MatsuriDayo/plugins/releases?q=naive"
-        )
+        "moe.matsuri.exe.naive"
     ),
     Hysteria(
         "hysteria-plugin",
         SagerNet.application.getString(R.string.action_hysteria),
-        "moe.matsuri.exe.hysteria",
-        DownloadSource(
-            playStore = false,
-            fdroid = false,
-            downloadLink = "https://github.com/MatsuriDayo/plugins/releases?q=Hysteria"
-        )
+        "moe.matsuri.exe.hysteria"
     ),
     ;
 
     data class DownloadSource(
-        val playStore: Boolean = true,
-        val fdroid: Boolean = true,
-        val downloadLink: String = "https://matsuridayo.github.io/"
+        val playStore: Boolean = false,
+        val fdroid: Boolean = false,
+        val downloadLink: String = "https://guide.uutec.net"
     )
 
     companion object {
