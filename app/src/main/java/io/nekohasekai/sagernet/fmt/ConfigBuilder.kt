@@ -548,10 +548,8 @@ fun buildConfig(
                     PackageCache.awaitLoadSync()
                     user_id = uidList
                 }
-                var domainList: List<String>? = null
                 if (rule.domains.isNotBlank()) {
-                    domainList = rule.domains.listByLineOrComma()
-                    makeSingBoxRule(domainList, false)
+                    makeSingBoxRule(rule.domains.listByLineOrComma(), false)
                 }
                 if (rule.ip.isNotBlank()) {
                     makeSingBoxRule(rule.ip.listByLineOrComma(), true)
@@ -591,36 +589,6 @@ fun buildConfig(
                     protocol = rule.protocol.listByLineOrComma()
                 }
 
-                fun makeDnsRuleObj(): DNSRule_DefaultOptions {
-                    return DNSRule_DefaultOptions().apply {
-                        if (uidList.isNotEmpty()) user_id = uidList
-                        domainList?.let { makeSingBoxRule(it) }
-                    }
-                }
-
-                when (rule.outbound) {
-                    -1L -> {
-                        userDNSRuleList += makeDnsRuleObj().apply { server = "dns-direct" }
-                    }
-
-                    0L -> {
-                        if (useFakeDns) userDNSRuleList += makeDnsRuleObj().apply {
-                            server = "dns-fake"
-                            inbound = listOf("tun-in")
-                        }
-                        userDNSRuleList += makeDnsRuleObj().apply {
-                            server = "dns-remote"
-                        }
-                    }
-
-                    -2L -> {
-                        userDNSRuleList += makeDnsRuleObj().apply {
-                            server = "dns-block"
-                            disable_cache = true
-                        }
-                    }
-                }
-
                 outbound = when (val outId = rule.outbound) {
                     0L -> TAG_PROXY
                     -1L -> TAG_BYPASS
@@ -639,6 +607,38 @@ fun buildConfig(
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
+                    val dnsDomainList = rule.domains.takeIf { it.isNotBlank() }?.listByLineOrComma()
+                    fun makeDnsRuleObj(): DNSRule_DefaultOptions {
+                        return DNSRule_DefaultOptions().apply {
+                            if (uidList.isNotEmpty()) user_id = uidList
+                            dnsDomainList?.let { makeSingBoxRule(it) }
+                        }
+                    }
+
+                    when (rule.outbound) {
+                        -1L -> {
+                            userDNSRuleList += makeDnsRuleObj().apply { server = "dns-direct" }
+                        }
+
+                        -2L -> {
+                            userDNSRuleList += makeDnsRuleObj().apply {
+                                server = "dns-block"
+                                disable_cache = true
+                            }
+                        }
+
+                        else -> {
+                            // Covers both default proxy (0L) and custom proxy outbounds (> 0L)
+                            if (useFakeDns) userDNSRuleList += makeDnsRuleObj().apply {
+                                server = "dns-fake"
+                                inbound = listOf("tun-in")
+                            }
+                            userDNSRuleList += makeDnsRuleObj().apply {
+                                server = "dns-remote"
+                            }
+                        }
+                    }
+
                     // block 改用新的写法
                     if (ruleObj.outbound == TAG_BLOCK) {
                         ruleObj.outbound = null
